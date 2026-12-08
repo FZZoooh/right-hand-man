@@ -195,6 +195,7 @@ const TOOL_LABEL_KEYS: Record<string, MessageKey> = {
   web_search: 'tool.web_search',
   fetch_url: 'tool.fetch_url',
   screenshot: 'tool.screenshot',
+  view_image: 'tool.view_image',
 };
 
 /** On a PDF page read_page actually reads the PDF text layer, so its label has to change too */
@@ -223,7 +224,7 @@ export function toolDetail(name: string, args: Record<string, unknown> | null): 
     return offset > 0 ? t('tool.detail.offset', { start: offset + 1 }) : t('tool.detail.full');
   }
   if (name === 'web_search') return String(args.query ?? '');
-  if (name === 'fetch_url') return String(args.url ?? '');
+  if (name === 'fetch_url' || name === 'view_image') return String(args.url ?? '');
   return '';
 }
 

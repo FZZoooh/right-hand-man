@@ -1370,10 +1370,11 @@ export default function App() {
 
   /* ---------------- Miscellaneous ---------------- */
 
-  const handleCopy = async () => {
-    if (!page) return;
+  // Copies exactly the text the card previews (inline images already replaced by references), so a
+  // base64-heavy page does not put megabytes on the clipboard either.
+  const handleCopy = async (text: string) => {
     try {
-      await navigator.clipboard.writeText(page.markdown);
+      await navigator.clipboard.writeText(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
@@ -1699,7 +1700,7 @@ export default function App() {
             open={showPageText}
             copied={copied}
             onToggle={() => setShowPageText((v) => !v)}
-            onCopy={() => void handleCopy()}
+            onCopy={(text) => void handleCopy(text)}
           />
         </div>
       )}

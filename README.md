@@ -225,7 +225,7 @@ pnpm tray:bg
 | Content                                        | Path                                                          |
 | :--------------------------------------------- | :------------------------------------------------------------ |
 | Base config (API key, model parameters)        | `%USERPROFILE%\.config\righthandman\settings.json`                 |
-| Local data (conversations, screenshots, attachments, logs, run marker) | `server\data\` (`righthandman.db`, `shots\`, `attachments\`, `*.log`, `run.json`) |
+| Local data (conversations, screenshots, attachments, logs, run marker) | `server\data\` (`righthandman.db`, `shots\`, `attachments\`, `images\`, `*.log`, `run.json`) |
 | Extension build output                         | `.output\chrome-mv3\`                                         |
 
 > Note: the config directory and database were migrated to `righthandman` (the old `.config\pageask` is copied on first start; delete it once verified).

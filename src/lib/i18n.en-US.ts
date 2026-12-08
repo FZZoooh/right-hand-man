@@ -109,6 +109,7 @@ export const enUS = {
   'tool.web_search': 'Web search',
   'tool.fetch_url': 'Fetch page',
   'tool.screenshot': 'Screenshot',
+  'tool.view_image': 'View image',
   'tool.unknown': 'Tool',
   'tool.detail.search': 'Search {query}',
   'tool.detail.offset': 'From character {start}',

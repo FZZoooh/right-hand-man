@@ -113,6 +113,7 @@ export const zhCN = {
   'tool.web_search': '联网搜索',
   'tool.fetch_url': '抓取网页',
   'tool.screenshot': '截图',
+  'tool.view_image': '查看图像',
   'tool.unknown': '工具',
   'tool.detail.search': '搜索 {query}',
   'tool.detail.offset': '从第 {start} 字起',

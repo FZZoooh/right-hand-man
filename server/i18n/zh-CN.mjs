@@ -75,6 +75,7 @@ export const messages = {
   'tool.edit_file': '修改文件',
   'tool.copy_file': '复制文件',
   'tool.screenshot': '截图',
+  'tool.view_image': '查看图像',
   'tool.web_search': '联网搜索',
   'tool.fetch_url': '抓取网页',
   'tool.unknown': '工具',

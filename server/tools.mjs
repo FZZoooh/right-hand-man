@@ -1,3 +1,7 @@
+import { readFileSync, realpathSync, statSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { IMAGE_REF_SCHEME, MAX_IMAGE_BYTES, replaceInlineImages, sniffImageMime, storedImageBytes } from './images.mjs';
 import { assertPublicHttpUrl, fetchPublic, readBodyCapped } from './net.mjs';
 import { extractPdfText } from './pdf.mjs';
 import { decodeText, findParagraphs } from './text.mjs';
@@ -188,6 +192,28 @@ export const TOOL_SPECS = [
   {
     type: 'function',
     function: {
+      name: 'view_image',
+      description:
+        'Opens one image and shows it to you. Extracted text replaces inline base64 images with a ' +
+        'base64_encoded_image://<hash> reference; pass that reference, a local path or file: URL, or an ' +
+        'http(s) image URL. Use it whenever the answer depends on what an image shows.',
+      parameters: {
+        type: 'object',
+        properties: {
+          url: {
+            type: 'string',
+            description:
+              'A base64_encoded_image://<hash> reference, a local file path or file: URL, or an http(s) URL.',
+          },
+        },
+        required: ['url'],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'web_search',
       description:
         'Performs a web search for real-time, external, or reference information. ' +
@@ -255,6 +281,8 @@ export async function runTool(name, args, ctx) {
       return fetchUrl(args, ctx);
     case 'screenshot':
       return screenshot(args, ctx);
+    case 'view_image':
+      return viewImage(args, ctx);
     default:
       return {
         text: untrusted('source="tool_error"', `Unknown tool "${name}". Supported tools: ${RESPONSES_TOOLS.map((tool) => tool.name).join(', ')}.`),
@@ -350,6 +378,136 @@ function screenshot(_args, { page }) {
   };
 }
 
+/* ---------------- view_image ---------------- */
+
+const VIEW_IMAGE_LABEL = 'View Image';
+
+/**
+ * Resolves whatever identifies an image — an inline reference from extracted text, a path on this
+ * machine, or a public URL — and hands the pixels to the model in the same shape screenshot uses.
+ */
+async function viewImage(args, { signal }) {
+  const raw = typeof args?.url === 'string' ? args.url.trim() : '';
+  const refuse = (text, detail = raw) => ({
+    text: untrusted('source="image"', text),
+    label: VIEW_IMAGE_LABEL,
+    detail,
+    failed: true,
+  });
+  if (!raw) {
+    return refuse(
+      'url is required: a base64_encoded_image://<hash> reference, a local file path or file: URL, or an http(s) URL.',
+      'Missing url',
+    );
+  }
+
+  let bytes;
+  if (raw.toLowerCase().startsWith(IMAGE_REF_SCHEME)) {
+    // A Markdown image may carry a title (`![a](ref "caption")`); the hash is the first token.
+    const hash = raw.slice(IMAGE_REF_SCHEME.length).trim().split(/\s+/)[0];
+    bytes = storedImageBytes(hash);
+    if (!bytes) {
+      return refuse(
+        `No stored image for ${IMAGE_REF_SCHEME}${hash}. The reference may have expired, or it was never produced by ` +
+          'this backend; re-read the source with read_page/read_file, or pass the image URL instead.',
+        hash || 'Empty reference',
+      );
+    }
+  } else if (/^https?:\/\//i.test(raw)) {
+    try {
+      bytes = await fetchImageBytes(raw, signal);
+    } catch (err) {
+      // Never turn the user's Stop into a failed-but-finished tool call.
+      if (signal?.aborted) throw err;
+      return refuse(err instanceof ToolError ? err.message : 'Unable to fetch this image.');
+    }
+  } else {
+    try {
+      bytes = readLocalImageBytes(raw);
+    } catch (err) {
+      return refuse(err instanceof ToolError ? err.message : 'Unable to read this local file.');
+    }
+  }
+
+  const mime = sniffImageMime(bytes);
+  if (!mime) {
+    return refuse('That is not a viewable image: only PNG, JPEG, WebP and GIF are supported, and nothing was displayed.', 'Not an image');
+  }
+  return {
+    text: untrusted(
+      `source="image" url="${escapeAttr(raw)}"`,
+      'Image attached. Base your answer on what it shows; do not describe how it was loaded.',
+    ),
+    label: VIEW_IMAGE_LABEL,
+    detail: `${mime.slice('image/'.length).toUpperCase()}, ${Math.max(1, Math.round(bytes.length / 1024))} KB`,
+    imageData: `data:${mime};base64,${bytes.toString('base64')}`,
+  };
+}
+
+async function fetchImageBytes(url, signal) {
+  try {
+    await assertPublicHttpUrl(url);
+  } catch (err) {
+    throw new ToolError(400, `URL not allowed: ${err?.message ?? err}`);
+  }
+  const timeout = AbortSignal.timeout(30_000);
+  const stop = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  let res;
+  try {
+    res = await fetchPublic(url, { headers: { Accept: 'image/*' }, signal: stop });
+  } catch (err) {
+    if (timeout.aborted) throw new ToolError(504, 'Fetching the image timed out after 30s');
+    throw err;
+  }
+  if (!res.ok) throw new ToolError(res.status, `Failed to fetch the image: HTTP ${res.status}`);
+  return readBodyCapped(res, MAX_IMAGE_BYTES);
+}
+
+/**
+ * Local files are the deliberate personal-use boundary this repo already has for POST /pdf: the
+ * token-gated backend reads any readable path on this machine. The model only ever gets image bytes
+ * back (a non-image is refused above), so a prompt-injected request cannot dump a text file, and
+ * UNC/device paths stay out.
+ */
+function readLocalImageBytes(raw) {
+  let path;
+  if (/^file:/i.test(raw)) {
+    try {
+      path = fileURLToPath(raw);
+    } catch {
+      throw new ToolError(400, 'Not a valid local file URL.');
+    }
+  } else {
+    path = raw;
+  }
+  if (/^[\\/]{2}/.test(path)) throw new ToolError(400, 'UNC and device paths are not allowed.');
+
+  // A relative path resolves against the backend process, which is where the user started it.
+  let real;
+  try {
+    real = realpathSync(resolve(path));
+  } catch {
+    throw new ToolError(400, 'No readable file at that path.');
+  }
+  // Re-check after realpath: a local symlink must not turn into a UNC/device path.
+  if (/^[\\/]{2}/.test(real)) throw new ToolError(400, 'UNC and device paths are not allowed.');
+  let info;
+  try {
+    info = statSync(real);
+  } catch {
+    throw new ToolError(400, 'No readable file at that path.');
+  }
+  if (!info.isFile()) throw new ToolError(400, 'That path is not a regular file.');
+  if (info.size > MAX_IMAGE_BYTES) {
+    throw new ToolError(413, `The file is larger than ${Math.round(MAX_IMAGE_BYTES / 1024 / 1024)} MB.`);
+  }
+  try {
+    return readFileSync(real);
+  } catch {
+    throw new ToolError(400, 'Unable to read that local file.');
+  }
+}
+
 /* ---------------- read_page ---------------- */
 
 function readPage(args, { page }) {
@@ -387,7 +545,7 @@ function readPage(args, { page }) {
     };
   }
 
-  const body = page?.markdown ?? '';
+  const body = replaceInlineImages(page?.markdown ?? '');
   const total = body.length;
   const isPdf = page?.kind === 'pdf';
   const pdfPages = page?.pages ? `, ${page.pages} pages total` : '';
@@ -490,7 +648,7 @@ function readFile(args, { attachments }) {
     };
   }
 
-  const body = file.text ?? '';
+  const body = replaceInlineImages(file.text ?? '');
   if (!body) {
     return {
       text: untrusted(attrs, 'This attachment has no extractable text.'),
@@ -655,7 +813,7 @@ async function webSearch(args, { apiKey, baseUrl, signal }) {
     return [head, meta ? `   ${meta}` : '', body ? `   ${body}` : ''].filter(Boolean).join('\n');
   });
 
-  const text = cap(`Search results for "${query}":\n\n${lines.join('\n\n')}`, `Total ${results.length} results.`);
+  const text = cap(`Search results for "${query}":\n\n${replaceInlineImages(lines.join('\n\n'))}`, `Total ${results.length} results.`);
   return {
     text: untrusted(`source="web_search" query="${escapeAttr(query)}"`, text),
     label: 'Web Search',
@@ -682,7 +840,7 @@ async function fetchUrl(args, { apiKey, baseUrl, signal }) {
     const note = out.truncated
       ? `(PDF: ${out.pageCount} pages, truncated to initial segment)`
       : `(PDF: ${out.pageCount} pages)`;
-    const text = cap(out.text, note);
+    const text = cap(replaceInlineImages(out.text), note);
     return {
       text: untrusted(`source="fetch_url" url="${escapeAttr(url)}" kind="pdf"`, `${note}\n\n${text}`),
       label: 'Read PDF',
@@ -692,9 +850,10 @@ async function fetchUrl(args, { apiKey, baseUrl, signal }) {
 
   const res = await fetchJson(`${withV1(baseUrl)}/tools/fetch`, { url }, apiKey, signal);
   const title = res?.title || '';
-  const content = res?.content || '';
-  if (!content) return { text: `URL fetched successfully, but no content was extracted: ${url}`, label: 'Fetch URL', detail: url };
+  const rawContent = res?.content || '';
+  if (!rawContent) return { text: `URL fetched successfully, but no content was extracted: ${url}`, label: 'Fetch URL', detail: url };
 
+  const content = replaceInlineImages(rawContent);
   const text = cap(content, `(Original length: ${content.length} chars, truncated)`);
   return {
     text: untrusted(`source="fetch_url" url="${escapeAttr(url)}" title="${escapeAttr(title)}"`, text),

@@ -1,18 +1,24 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { IconChevron } from '@/components/icons';
 import { estimateTokens, type ExtractedPage } from '@/lib/extract';
 import { getLocale, t } from '@/lib/i18n';
+import { replaceInlineImages } from '@/lib/image-ref.mjs';
 
 interface PageCardProps {
   page: ExtractedPage;
   open: boolean;
   copied: boolean;
   onToggle: () => void;
-  onCopy: () => void;
+  onCopy: (text: string) => void;
 }
 
 /** Page card: one line by default so it does not crowd out the conversation */
 export function PageCard({ page, open, copied, onToggle, onCopy }: PageCardProps) {
+  // The preview and the copy button show what the model actually reads: inline base64 images become
+  // base64_encoded_image:// references (src/lib/image-ref.mjs), so one image cannot swamp the card,
+  // and the char/token counts describe the text read_page returns rather than the raw data URLs.
+  const text = useMemo(() => replaceInlineImages(page.markdown), [page.markdown]);
+  const chars = text.length;
   // The text preview reveals by growing its wrapper from 0 — the same opaque height expansion the
   // header dropdowns use (WAAPI, same 140ms easeOutExpo): no fade, so conversation text never
   // flashes through, and the card visibly grows instead of popping to full height. Open-only —
@@ -58,21 +64,21 @@ export function PageCard({ page, open, copied, onToggle, onCopy }: PageCardProps
           {page.kind === 'pdf' && page.pages ? (
             <span className="tag">{t('page.pdf', { pages: page.pages })}</span>
           ) : null}
-          <span>{t('page.chars', { count: page.chars.toLocaleString(getLocale()) })}</span>
-          <span>{t('page.tokens', { count: estimateTokens(page.chars).toLocaleString(getLocale()) })}</span>
+          <span>{t('page.chars', { count: chars.toLocaleString(getLocale()) })}</span>
+          <span>{t('page.tokens', { count: estimateTokens(chars).toLocaleString(getLocale()) })}</span>
           <span>{t('page.tookMS', { count: page.tookMs })}</span>
-          {page.chars > 30000 && <span className="warn">{t('page.longWarning')}</span>}
+          {chars > 30000 && <span className="warn">{t('page.longWarning')}</span>}
         </span>
       </button>
       {open && (
         <div className="page-reveal" ref={revealRef}>
           <div className="card-head">
             <span className="muted small">{t('page.text.title')}</span>
-            <button className="ghost" onClick={onCopy}>
+            <button className="ghost" onClick={() => onCopy(text)}>
               {copied ? t('page.copied') : t('page.copy')}
             </button>
           </div>
-          <pre className="preview">{page.markdown || t('page.text.empty')}</pre>
+          <pre className="preview">{text || t('page.text.empty')}</pre>
         </div>
       )}
     </section>

@@ -48,6 +48,7 @@ const TESTS = [
   'test-replace-sse.mjs',
   'test-attachments.mjs',
   'test-attachment-copy.mjs',
+  'test-image-ref.mjs',
   'test-workspace-storage.mjs',
   'test-workspace.mjs',
   'test-artifact-tags.mjs',

@@ -75,6 +75,7 @@ export const messages = {
   'tool.edit_file': 'Edit File',
   'tool.copy_file': 'Copy File',
   'tool.screenshot': 'Screenshot',
+  'tool.view_image': 'View Image',
   'tool.web_search': 'Web Search',
   'tool.fetch_url': 'Fetch URL',
   'tool.unknown': 'Tool',

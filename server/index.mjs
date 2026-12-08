@@ -58,6 +58,7 @@ import {
   MAX_ATTACHMENTS_PER_MESSAGE,
   safeFileName,
 } from './attachments.mjs';
+import { pruneImageStore, replaceInlineImages } from './images.mjs';
 import { lifecycleInfo, markCleanExit, startLifecycle } from './lifecycle.mjs';
 import { debugEnabled, debugLog, logError, logEvent } from './log.mjs';
 import { fetchPublic, readBodyCapped } from './net.mjs';
@@ -197,6 +198,10 @@ function sweepAttachments() {
     const pending = cleanupPendingAttachments();
     const orphans = cleanupOrphanAttachmentFiles();
     if (pending || orphans) logEvent('attachments_swept', { pending, orphans });
+    // Inline-image references live in old conversation text, so this only trims the store's total
+    // size; a reference that loses its bytes reports "no stored image" instead of throwing.
+    const images = pruneImageStore();
+    if (images) logEvent('image_store_pruned', { count: images });
   } catch (err) {
     logError('attachments_sweep', err, {});
   }
@@ -920,7 +925,11 @@ async function handleChat(req, res) {
     pageUrl:
       typeof rawPage.pageUrl === 'string' && rawPage.pageUrl ? rawPage.pageUrl.slice(0, 2048) : currentUrl,
     title: typeof rawPage.title === 'string' ? rawPage.title.slice(0, 500) : '',
-    markdown: typeof rawPage.markdown === 'string' ? rawPage.markdown : '',
+    // Inline base64 images move to data/images and are replaced by a base64_encoded_image://
+    // reference here, before anything downstream measures the body: read_page slices this same text,
+    // and the selection offsets in buildPageContext are computed from it, so filtering later would
+    // shift every offset the prompt promises.
+    markdown: typeof rawPage.markdown === 'string' ? replaceInlineImages(rawPage.markdown) : '',
     kind: rawPage.kind === 'pdf' ? 'pdf' : 'web',
     pages:
       Number.isInteger(rawPage.pages) && rawPage.pages > 0 && rawPage.pages <= 10_000
@@ -1665,14 +1674,19 @@ async function streamTurn({ input, instructions, model, signal, emit, previousRe
   };
 }
 
-/** write a data-URL screenshot to data/shots/<content hash>.jpg and return the file name; null on failure */
-const MAX_SHOT_BYTES = 5 * 1024 * 1024;
+/** write a data-URL screenshot or view_image result to data/shots/<content hash>.<ext>; null on failure */
+// 8 MB matches MAX_IMAGE_BYTES in images.mjs, so a view_image result never escapes persistence by size;
+// the extension's own screenshots are a few hundred KB, so this stays a hostile-input guard for them.
+const MAX_SHOT_BYTES = 8 * 1024 * 1024;
 
 function saveShot(dataUrl) {
-  const m = /^data:image\/(jpeg|png|webp);base64,(.+)$/i.exec(dataUrl ?? '');
+  // GIF is here for view_image, the only tool that can hand back a format the screenshot path never
+  // produces; the replay side (db.mjs imageMime) knows the same four types.
+  const m = /^data:image\/(jpeg|png|webp|gif);base64,(.+)$/i.exec(dataUrl ?? '');
   if (!m) return null;
   const buf = Buffer.from(m[2], 'base64');
   // The extension produces ~100–300 KB JPEGs; a larger payload is a malformed or hostile request.
+  // view_image can legitimately hand back up to MAX_IMAGE_BYTES, which the cap below allows.
   if (buf.length > MAX_SHOT_BYTES) {
     logError('save_shot_too_large', new Error('screenshot exceeds the size cap'), { bytes: buf.length });
     return null;
@@ -1912,6 +1926,7 @@ function buildSystemPrompt(page) {
 
   lines.push(
     '- screenshot: capture the visible screen; the image is returned with this tool result. Use it for charts, images, layout and colors.',
+    '- view_image: open one image and look at it. Extracted text (page, attachment, fetched page) replaces inline base64 images with a base64_encoded_image://<hash> reference; pass that reference exactly as written. It also accepts a local file path or file: URL, and an http(s) image URL. Use it whenever the answer depends on what an image shows - do not guess from the alt text.',
     '- web_search: search the web. Use it only when the page lacks the information or you need freshness or cross-checking.',
     '- fetch_url: fetch the text of a web page (an article from search results, or a link the user gave). It can read both web pages and PDF links.',
     '- read_file: read a file the user attached. User messages list attachments as <attachment file_id="…" name="…" type="…"/>; pass that file_id. It supports query and offset/limit like read_page. Attached images are already in the message itself, so look at them directly; read_file is for documents.',
