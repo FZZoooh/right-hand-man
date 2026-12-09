@@ -62,7 +62,6 @@ export const zhCN = {
   'page.tokens': '约 {count} tokens',
   'page.tookMS': '用时 {count} ms',
   'page.pdf': 'PDF {pages} 页',
-  'page.longWarning': '全文较长，将分段读取',
   'page.text.title': '提取到的正文',
   'page.copy': '复制 Markdown',
   'page.copied': '已复制',

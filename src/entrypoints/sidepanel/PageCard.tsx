@@ -67,7 +67,6 @@ export function PageCard({ page, open, copied, onToggle, onCopy }: PageCardProps
           <span>{t('page.chars', { count: chars.toLocaleString(getLocale()) })}</span>
           <span>{t('page.tokens', { count: estimateTokens(chars).toLocaleString(getLocale()) })}</span>
           <span>{t('page.tookMS', { count: page.tookMs })}</span>
-          {chars > 30000 && <span className="warn">{t('page.longWarning')}</span>}
         </span>
       </button>
       {open && (

@@ -59,7 +59,6 @@ export const enUS = {
   'page.tokens': '~{count} tokens',
   'page.tookMS': '{count} ms',
   'page.pdf': 'PDF {pages} pages',
-  'page.longWarning': 'Long page — will be read in sections',
   'page.text.title': 'Extracted content',
   'page.copy': 'Copy Markdown',
   'page.copied': 'Copied',
