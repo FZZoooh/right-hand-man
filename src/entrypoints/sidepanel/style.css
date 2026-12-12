@@ -842,32 +842,6 @@ button:disabled {
   overflow-anchor: none;
 }
 
-.chat-title-bar {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--md-sys-color-on-surface-variant);
-  padding: 0 2px 6px;
-  border-bottom: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 55%, transparent);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.chat-title-bar.in {
-  animation: titleIn 0.55s var(--md-motion-emphasized-decel) both;
-}
-
-@keyframes titleIn {
-  from {
-    clip-path: inset(0 100% 0 0);
-    opacity: 0.45;
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-    opacity: 1;
-  }
-}
-
 /* Scroll anchor: zero height, exists only for scrollIntoView */
 .list-end {
   flex: 0 0 auto;

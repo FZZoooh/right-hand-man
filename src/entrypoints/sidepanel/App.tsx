@@ -200,8 +200,6 @@ export default function App() {
   const [copied, setCopied] = useState(false);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [activeTab, setActiveTab] = useState<'chat' | 'history' | 'settings'>('chat');
-  /** Set when the backend just generated the title: runs the left-to-right fade once, not on history loads */
-  const [titlePulse, setTitlePulse] = useState(false);
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -969,7 +967,6 @@ export default function App() {
             setConversations((prev) =>
               prev.map((c) => (c.id === ev.conversationId ? { ...c, title: ev.title } : c)),
             );
-            setTitlePulse(true);
             continue;
           }
           if (runSeqRef.current !== runId) break;
@@ -1557,12 +1554,6 @@ export default function App() {
   }, [input, pageState.kind, composerMulti, composerFiles.items.length, selectionHint, composerExpanded,
     composerFloating, composerSpace]);
 
-  // Conversation title at top left, from the conversation list (the `title` event updates it in place)
-  const currentTitle = useMemo(
-    () => conversations.find((c) => c.id === conversationId)?.title ?? '',
-    [conversations, conversationId],
-  );
-
   // Group by turn: each turn's reasoning + tool calls collapse into one block
   const rounds = useMemo(() => buildRounds(messages), [messages]);
 
@@ -1696,15 +1687,6 @@ export default function App() {
             >
               <IconClose />
             </button>
-          </div>
-        )}
-        {currentTitle && messages.length > 0 && (
-          <div
-            className={`chat-title-bar${titlePulse ? ' in' : ''}`}
-            title={currentTitle}
-            onAnimationEnd={() => setTitlePulse(false)}
-          >
-            {currentTitle}
           </div>
         )}
         {messages.length === 0 && pageState.kind === 'ready' && (
