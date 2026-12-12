@@ -286,7 +286,6 @@ export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
     box-shadow: 0 0 0 1px var(--primary);
   }
   #lang:focus-visible,
-  input:focus-visible,
   button:focus-visible {
     outline: 2px solid var(--primary);
     outline-offset: 2px;
