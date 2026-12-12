@@ -170,7 +170,7 @@ export function SettingsPanel({ value, onDone, showToast }: Props) {
       {/* The fields scroll; the action row below is pinned, so Save never scrolls out of reach */}
       <div className="settings-body">
         <div className="settings-section">
-          <div className="settings-overline">{t('settings.section.appearance')}</div>
+          <h2 className="settings-heading">{t('settings.section.appearance')}</h2>
 
           <div className="field">
             <span>{t('settings.theme')}</span>
@@ -232,7 +232,7 @@ export function SettingsPanel({ value, onDone, showToast }: Props) {
         </div>
 
         <div className="settings-section">
-          <div className="settings-overline">{t('settings.section.input')}</div>
+          <h2 className="settings-heading">{t('settings.section.input')}</h2>
 
           <M3SwitchRow
             label={t('settings.pasteAsFile')}
@@ -259,7 +259,7 @@ export function SettingsPanel({ value, onDone, showToast }: Props) {
         </div>
 
         <div className="settings-section">
-          <div className="settings-overline">{t('settings.section.connection')}</div>
+          <h2 className="settings-heading">{t('settings.section.connection')}</h2>
 
           <label className="field">
             <span>{t('settings.backendUrl')}</span>
@@ -269,7 +269,6 @@ export function SettingsPanel({ value, onDone, showToast }: Props) {
               spellCheck={false}
               placeholder={DEFAULT_SETTINGS.backendUrl}
             />
-            <small>{t('settings.backendHint')}</small>
             {remoteHost && <small className="warn">{t('settings.remoteHint', { host: remoteHost })}</small>}
           </label>
 

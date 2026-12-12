@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { MarkdownView } from '@/components/MarkdownView';
-import { IconArrowBack, IconCheck, IconChevron, IconCopy, IconPdf, IconWeb } from '@/components/icons';
+import { IconArrowBack, IconCheck, IconChevron, IconCopy } from '@/components/icons';
 import { estimateTokens, type ExtractedPage } from '@/lib/extract';
 import { getLocale, t } from '@/lib/i18n';
 import { replaceInlineImages } from '@/lib/image-ref.mjs';
@@ -49,24 +49,14 @@ export function PageCard({ page, open, copied, onToggle, onClose, onCopy }: Page
           aria-label={open ? t('page.text.hide') : t('page.text')}
           aria-expanded={open}
         >
-          <span className={`page-badge${isPdf ? ' is-pdf' : ''}`} aria-hidden="true">
-            {isPdf ? <IconPdf /> : <IconWeb />}
-          </span>
           <span className="page-info">
             <span className="page-title" title={page.title}>
               {title}
             </span>
             <span className="meta">
               <span>{page.site}</span>
-              {isPdf && page.pages ? (
-                <>
-                  <span className="meta-dot" aria-hidden="true">·</span>
-                  <span className="tag">{t('page.pdf', { pages: page.pages })}</span>
-                </>
-              ) : null}
-              <span className="meta-dot" aria-hidden="true">·</span>
+              {isPdf && page.pages ? <span>{t('page.pdf', { pages: page.pages })}</span> : null}
               <span>{t('page.chars', { count: chars.toLocaleString(getLocale()) })}</span>
-              <span className="meta-dot" aria-hidden="true">·</span>
               <span>{t('page.tokens', { count: tokens.toLocaleString(getLocale()) })}</span>
             </span>
           </span>
@@ -94,7 +84,6 @@ export function PageCard({ page, open, copied, onToggle, onClose, onCopy }: Page
               </div>
               <div className="meta">
                 <span>{t('page.chars', { count: chars.toLocaleString(getLocale()) })}</span>
-                <span className="meta-dot" aria-hidden="true">·</span>
                 <span>{t('page.tokens', { count: tokens.toLocaleString(getLocale()) })}</span>
               </div>
             </div>

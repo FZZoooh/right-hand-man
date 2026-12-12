@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ClipboardEvent, DragEvent, FormEvent, KeyboardEvent, RefObject } from 'react';
-import { IconExpand, IconQuoteMark, IconSend, IconSparkle, IconStop } from '@/components/icons';
+import { IconExpand, IconQuoteMark, IconSend, IconStop } from '@/components/icons';
 import { hasTransferFiles, type DraftAttachment } from '@/lib/attachments';
 import { t } from '@/lib/i18n';
 import type { Settings } from '@/lib/settings';
@@ -134,8 +134,7 @@ export function Composer({
             disabled={busy || uploading || !configured || !pageReady}
             onClick={onExplainSelection}
           >
-            <IconSparkle />
-            <span>{t('composer.selection.explain')}</span>
+            {t('composer.selection.explain')}
           </button>
           <div
             className="sel-hint"

@@ -315,7 +315,7 @@ export async function readActiveTab(opts: { backendUrl?: string; token?: string 
     return {
       ok: false,
       reason: 'restricted',
-      message: t('page.failure.blockedRaw'),
+      message: '',
       url: tab.url,
     };
   }
@@ -343,7 +343,7 @@ export async function readActiveTab(opts: { backendUrl?: string; token?: string 
       return {
         ok: false,
         reason: 'empty',
-        message: t('page.failure.noContent'),
+        message: '',
         url: tab.url,
       };
     }

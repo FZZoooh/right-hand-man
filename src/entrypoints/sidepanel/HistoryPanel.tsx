@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { IconDelete, IconHistory } from '@/components/icons';
+import { IconDelete } from '@/components/icons';
 import type { ConversationMeta } from '@/lib/chat';
 import { t } from '@/lib/i18n';
 import { fmtTime } from './messages';
@@ -68,9 +68,6 @@ function DeleteConfirmDialog({ busy, onCancel, onConfirm }: DeleteConfirmDialogP
         aria-labelledby="history-delete-title"
         aria-describedby="history-delete-description"
       >
-        <div className="confirm-icon" aria-hidden="true">
-          <IconDelete />
-        </div>
         <h2 id="history-delete-title">{t('history.delete')}</h2>
         <p id="history-delete-description">{t('history.deleteConfirm')}</p>
         <div className="confirm-actions">
@@ -102,13 +99,10 @@ export function HistoryPanel({ conversations, conversationId, busy, onOpen, onDe
       <section className="history-view">
         <div className="view-head">
           <span className="view-head-title">{t('history.hint')}</span>
-          {conversations.length > 0 && <span className="count-pill">{conversations.length}</span>}
+          {conversations.length > 0 && <span className="view-head-count">{conversations.length}</span>}
         </div>
         {conversations.length === 0 ? (
-          <div className="view-empty">
-            <IconHistory />
-            <span>{t('history.empty')}</span>
-          </div>
+          <div className="view-empty">{t('history.empty')}</div>
         ) : (
           <div className="convs-list">
             {conversations.map((c) => (
@@ -117,7 +111,6 @@ export function HistoryPanel({ conversations, conversationId, busy, onOpen, onDe
                   <span className="conv-t">{c.title || c.lastUserText || t('history.untitled')}</span>
                   <span className="conv-m">
                     <span>{fmtTime(c.lastMessageAt ?? c.updatedAt)}</span>
-                    <span className="meta-dot" aria-hidden="true">·</span>
                     <span>{t('history.count', { count: c.messageCount ?? 0 })}</span>
                   </span>
                 </button>

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { IconChevron, IconSparkle, M3LoadingIndicator } from '@/components/icons';
+import { IconChevron, Spinner } from '@/components/icons';
 import { t } from '@/lib/i18n';
 
-/** "Thinking" placeholder before answer text: morphing M3 loading indicator + shimmer label */
+/** "Thinking" placeholder before answer text */
 export function ThinkingFade({ show }: { show: boolean }) {
   const [mounted, setMounted] = useState(show);
   const [closing, setClosing] = useState(false);
@@ -22,7 +22,7 @@ export function ThinkingFade({ show }: { show: boolean }) {
   if (!mounted) return null;
   return (
     <div className={`thinking${closing ? ' out' : ''}`}>
-      <M3LoadingIndicator size={18} />
+      <Spinner size={15} />
       <span>{t('answer.thinking')}</span>
     </div>
   );
@@ -57,7 +57,7 @@ export function RoundPanel({ active, summary, children }: { active: boolean; sum
   return (
     <details ref={ref} className="round" open={active}>
       <summary className="round-summary">
-        {active ? <M3LoadingIndicator size={16} /> : <IconSparkle className="round-ico" />}
+        {active && <Spinner size={14} />}
         <span className="round-summary-text">{summary}</span>
         <IconChevron className="round-chev" />
       </summary>

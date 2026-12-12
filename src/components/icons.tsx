@@ -1,6 +1,5 @@
 /**
- * Material Symbols Rounded iconography (24x24 viewBox, `currentColor`) plus Material Design 3
- * Expressive signature geometry: morphing loading indicator, 12-sided scalloped hero emblem,
+ * Material Symbols Rounded iconography (24x24 viewBox, `currentColor`) plus a minimal spinner
  * and tonal file-category tiles. All icons are `aria-hidden` because host buttons own the label.
  */
 
@@ -21,31 +20,8 @@ function cx(...parts: Array<string | false | undefined>): string {
   return parts.filter(Boolean).join(' ');
 }
 
-/**
- * M3 Expressive loading indicator shapes: every path uses an identical 16-segment closed cubic
- * Bezier grammar so Chromium interpolates `d: path(...)` smoothly across the full morph loop.
- */
-export const M3_SHAPE_COOKIE8 =
-  'M 12 2.4 C 13.21 2.4 13.79 5.49 14.56 5.81 C 15.34 6.13 17.94 4.36 18.79 5.21 C 19.64 6.06 17.87 8.66 18.19 9.44 C 18.51 10.21 21.6 10.79 21.6 12 C 21.6 13.21 18.51 13.79 18.19 14.56 C 17.87 15.34 19.64 17.94 18.79 18.79 C 17.94 19.64 15.34 17.87 14.56 18.19 C 13.79 18.51 13.21 21.6 12 21.6 C 10.79 21.6 10.21 18.51 9.44 18.19 C 8.66 17.87 6.06 19.64 5.21 18.79 C 4.36 17.94 6.13 15.34 5.81 14.56 C 5.49 13.79 2.4 13.21 2.4 12 C 2.4 10.79 5.49 10.21 5.81 9.44 C 6.13 8.66 4.36 6.06 5.21 5.21 C 6.06 4.36 8.66 6.13 9.44 5.81 C 10.21 5.49 10.79 2.4 12 2.4 Z';
-
-export const M3_SHAPE_CLOVER4 =
-  'M 12 2.4 C 13.24 2.4 14.56 4.01 14.93 4.93 C 15.3 5.85 15.51 7.45 16.03 7.97 C 16.55 8.49 18.15 8.7 19.07 9.07 C 19.99 9.44 21.6 10.76 21.6 12 C 21.6 13.24 19.99 14.56 19.07 14.93 C 18.15 15.3 16.55 15.51 16.03 16.03 C 15.51 16.55 15.3 18.15 14.93 19.07 C 14.56 19.99 13.24 21.6 12 21.6 C 10.76 21.6 9.44 19.99 9.07 19.07 C 8.7 18.15 8.49 16.55 7.97 16.03 C 7.45 15.51 5.85 15.3 4.93 14.93 C 4.01 14.56 2.4 13.24 2.4 12 C 2.4 10.76 4.01 9.44 4.93 9.07 C 5.85 8.7 7.45 8.49 7.97 7.97 C 8.49 7.45 8.7 5.85 9.07 4.93 C 9.44 4.01 10.76 2.4 12 2.4 Z';
-
-export const M3_SHAPE_SQUIRCLE =
-  'M 12 3.5 C 13.1 3.5 14.31 3.48 15.48 3.6 C 16.65 3.71 18.1 4.08 19.01 4.99 C 19.92 5.9 20.29 7.35 20.4 8.52 C 20.52 9.69 20.5 10.9 20.5 12 C 20.5 13.1 20.52 14.31 20.4 15.48 C 20.29 16.65 19.92 18.1 19.01 19.01 C 18.1 19.92 16.65 20.29 15.48 20.4 C 14.31 20.52 13.1 20.5 12 20.5 C 10.9 20.5 9.69 20.52 8.52 20.4 C 7.35 20.29 5.9 19.92 4.99 19.01 C 4.08 18.1 3.71 16.65 3.6 15.48 C 3.48 14.31 3.5 13.1 3.5 12 C 3.5 10.9 3.48 9.69 3.6 8.52 C 3.71 7.35 4.08 5.9 4.99 4.99 C 5.9 4.08 7.35 3.71 8.52 3.6 C 9.69 3.48 10.9 3.5 12 3.5 Z';
-
-export const M3_SHAPE_PILL_OVAL =
-  'M 12 5.7 C 12.82 5.7 13.68 5.77 14.51 5.93 C 15.35 6.09 16.36 6.37 17.23 6.77 C 18.11 7.16 19.24 7.86 20 8.69 C 20.76 9.51 21.4 10.78 21.4 12 C 21.4 13.22 20.76 14.49 20 15.31 C 19.24 16.14 18.11 16.84 17.23 17.23 C 16.36 17.63 15.35 17.91 14.51 18.07 C 13.68 18.23 12.82 18.3 12 18.3 C 11.18 18.3 10.32 18.23 9.49 18.07 C 8.65 17.91 7.64 17.63 6.77 17.23 C 5.89 16.84 4.76 16.14 4 15.31 C 3.24 14.49 2.6 13.22 2.6 12 C 2.6 10.78 3.24 9.51 4 8.69 C 4.76 7.86 5.89 7.16 6.77 6.77 C 7.64 6.37 8.65 6.09 9.49 5.93 C 10.32 5.77 11.18 5.7 12 5.7 Z';
-
-export const M3_SHAPE_DIAMOND =
-  'M 12 2.9 C 13.14 2.9 14.31 3.74 15.18 4.32 C 16.05 4.9 16.93 5.65 17.64 6.36 C 18.35 7.07 19.1 7.95 19.68 8.82 C 20.26 9.69 21.1 10.86 21.1 12 C 21.1 13.14 20.26 14.31 19.68 15.18 C 19.1 16.05 18.35 16.93 17.64 17.64 C 16.93 18.35 16.05 19.1 15.18 19.68 C 14.31 20.26 13.14 21.1 12 21.1 C 10.86 21.1 9.69 20.26 8.82 19.68 C 7.95 19.1 7.07 18.35 6.36 17.64 C 5.65 16.93 4.9 16.05 4.32 15.18 C 3.74 14.31 2.9 13.14 2.9 12 C 2.9 10.86 3.74 9.69 4.32 8.82 C 4.9 7.95 5.65 7.07 6.36 6.36 C 7.07 5.65 7.95 4.9 8.82 4.32 C 9.69 3.74 10.86 2.9 12 2.9 Z';
-
-/** Scalloped 12-lobe cookie badge used as the empty-state hero container */
-const M3_HERO_COOKIE12 =
-  'M 32 2.2 C 34.57 2.2 36.31 7.69 38.37 8.24 C 40.42 8.79 44.67 4.91 46.9 6.19 C 49.13 7.48 47.89 13.1 49.39 14.61 C 50.9 16.11 56.52 14.87 57.81 17.1 C 59.09 19.33 55.21 23.58 55.76 25.63 C 56.31 27.69 61.8 29.43 61.8 32 C 61.8 34.57 56.31 36.31 55.76 38.37 C 55.21 40.42 59.09 44.67 57.81 46.9 C 56.52 49.13 50.9 47.89 49.39 49.39 C 47.89 50.9 49.13 56.52 46.9 57.81 C 44.67 59.09 40.42 55.21 38.37 55.76 C 36.31 56.31 34.57 61.8 32 61.8 C 29.43 61.8 27.69 56.31 25.63 55.76 C 23.58 55.21 19.33 59.09 17.1 57.81 C 14.87 56.52 16.11 50.9 14.61 49.39 C 13.1 47.89 7.48 49.13 6.19 46.9 C 4.91 44.67 8.79 40.42 8.24 38.37 C 7.69 36.31 2.2 34.57 2.2 32 C 2.2 29.43 7.69 27.69 8.24 25.63 C 8.79 23.58 4.91 19.33 6.19 17.1 C 7.48 14.87 13.1 16.11 14.61 14.61 C 16.11 13.1 14.87 7.48 17.1 6.19 C 19.33 4.91 23.58 8.79 25.63 8.24 C 27.69 7.69 29.43 2.2 32 2.2 Z';
-
-/** Material 3 Expressive Loading Indicator: rotates and morphs between expressive polygons */
-export function M3LoadingIndicator({
+/** Minimal circular loading spinner */
+export function Spinner({
   size = 18,
   contained = false,
   className,
@@ -56,12 +32,13 @@ export function M3LoadingIndicator({
 }) {
   return (
     <span
-      className={cx('m3-loader', contained && 'contained', className)}
+      className={cx('spinner', contained && 'contained', className)}
       style={{ width: size, height: size }}
       aria-hidden="true"
     >
-      <svg className="m3-loader-svg" viewBox="0 0 24 24">
-        <path className="m3-loader-shape" d={M3_SHAPE_COOKIE8} fill="currentColor" />
+      <svg className="spinner-svg" viewBox="0 0 24 24" fill="none">
+        <circle className="spinner-track" cx="12" cy="12" r="9" strokeWidth="2.5" />
+        <circle className="spinner-arc" cx="12" cy="12" r="9" strokeWidth="2.5" strokeLinecap="round" />
       </svg>
     </span>
   );
@@ -282,15 +259,6 @@ export function IconDelete({ className }: Props) {
   );
 }
 
-/** Material Symbols Rounded: auto_awesome */
-export function IconSparkle({ className }: Props) {
-  return (
-    <svg {...base} className={cx('icon', className)}>
-      <path d="m19 9 1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9Zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5ZM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25L19 15Z" />
-    </svg>
-  );
-}
-
 /** Material Symbols Rounded: article (web document badge) */
 export function IconWeb({ className }: Props) {
   return (
@@ -343,18 +311,6 @@ export function IconExclamation({ className }: Props) {
       <rect x="7" y="3" width="2" height="6.5" rx="1" />
       <circle cx="8" cy="12" r="1.25" />
     </svg>
-  );
-}
-
-/** Material 3 Expressive 12-sided scalloped cookie hero emblem for the empty state */
-export function M3HeroEmblem({ ready }: { ready: boolean }) {
-  return (
-    <div className={cx('hero-emblem', ready && 'ready')} aria-hidden="true">
-      <svg className="hero-cookie" viewBox="0 0 64 64" width={60} height={60}>
-        <path d={M3_HERO_COOKIE12} fill="currentColor" />
-      </svg>
-      <span className="hero-emblem-icon">{ready ? <IconSparkle /> : <IconWeb />}</span>
-    </div>
   );
 }
 

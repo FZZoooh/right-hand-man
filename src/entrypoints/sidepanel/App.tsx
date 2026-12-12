@@ -16,9 +16,7 @@ import {
   IconQuoteMark,
   IconReload,
   IconSettings,
-  IconSparkle,
-  M3HeroEmblem,
-  M3LoadingIndicator,
+  Spinner,
 } from '@/components/icons';
 import {
   getConversation,
@@ -1567,7 +1565,6 @@ export default function App() {
           >
             <IconHistory filled={activeTab === 'history'} />
             <span>{t('header.history')}</span>
-            {conversations.length > 0 && <span className="tab-badge">{conversations.length}</span>}
           </button>
           <button
             id="tab-settings"
@@ -1575,7 +1572,6 @@ export default function App() {
             role="tab"
             className="m3-tab"
             aria-selected={activeTab === 'settings'}
-            title={t('header.settings.title')}
             onClick={() => selectTab('settings')}
           >
             <IconSettings filled={activeTab === 'settings'} />
@@ -1601,7 +1597,7 @@ export default function App() {
             title={t('header.reload')}
             aria-label={t('header.reload')}
           >
-            {pageState.kind === 'loading' ? <M3LoadingIndicator size={16} /> : <IconReload />}
+            {pageState.kind === 'loading' ? <Spinner size={16} /> : <IconReload />}
           </button>
         </div>
       </header>
@@ -1639,7 +1635,9 @@ export default function App() {
                 <div className="card-title">{t('page.failure.title')}</div>
               </div>
               <p>{t(REASON_HINT[pageState.failure.reason])}</p>
-              <pre className="raw">{pageState.failure.message}</pre>
+              {pageState.failure.reason !== 'restricted' && pageState.failure.message && (
+                <pre className="raw">{pageState.failure.message}</pre>
+              )}
             </section>
           )}
 
@@ -1678,31 +1676,22 @@ export default function App() {
             {currentTitle}
           </div>
         )}
-        {messages.length === 0 && (
+        {messages.length === 0 && pageState.kind === 'ready' && (
           <div className="empty">
-            <M3HeroEmblem ready={pageState.kind === 'ready'} />
-            <h1 className="empty-title">
-              {pageState.kind === 'ready' ? t('empty.ready') : t('empty.notReady')}
-            </h1>
-            {pageState.kind === 'ready' && (
-              <>
-                <p className="empty-sub">{t('empty.subtitle')}</p>
-                <div className="chips">
-                  {SUGGESTION_KEYS.map((key) => (
-                    <button
-                      key={key}
-                      type="button"
-                      className="suggest"
-                      onClick={() => void send(t(key))}
-                      disabled={!configured || busy || composerFiles.uploading}
-                    >
-                      <IconSparkle />
-                      <span>{t(key)}</span>
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
+            <h1 className="empty-title">{t('empty.ready')}</h1>
+            <div className="chips">
+              {SUGGESTION_KEYS.map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  className="suggest"
+                  onClick={() => void send(t(key))}
+                  disabled={!configured || busy || composerFiles.uploading}
+                >
+                  {t(key)}
+                </button>
+              ))}
+            </div>
             {pageUrl && conversations.length > 0 && (
               <button
                 type="button"
@@ -1879,7 +1868,7 @@ export default function App() {
                             className={`step-ico ${m.toolState === 'running' ? 'run' : m.toolOk === false ? 'bad' : 'ok'}`}
                           >
                             {m.toolState === 'running' ? (
-                              <M3LoadingIndicator size={14} />
+                              <Spinner size={14} />
                             ) : m.toolOk === false ? (
                               <IconError />
                             ) : (
@@ -1954,9 +1943,6 @@ export default function App() {
                 {verbose && (actionMessage.ms != null || actionMessage.tokensOut != null) && (
                   <span className="meta foot">
                     {actionMessage.ms != null && <span>{(actionMessage.ms / 1000).toFixed(1)}s</span>}
-                    {actionMessage.ms != null && actionMessage.tokensOut != null && (
-                      <span className="meta-dot" aria-hidden="true">·</span>
-                    )}
                     {actionMessage.tokensOut != null && (
                       <span>
                         {t('answer.usage', { out: actionMessage.tokensOut, in: actionMessage.tokensIn ?? '?' })}

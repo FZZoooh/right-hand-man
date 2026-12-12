@@ -17,7 +17,6 @@ export const zhCN = {
   'app.renderError': '界面出错了',
   'app.renderErrorHint': '扩展界面遇到未处理的错误，可以重新加载侧边栏继续。',
   'app.reload': '重新加载',
-  'header.settings.title': '外观与连接设置',
   'header.reload': '刷新页面内容',
 
   // 用户提问下方的小按钮
@@ -78,9 +77,6 @@ export const zhCN = {
   'page.failure.unknown': '读取失败',
   'page.failure.queryTabs': '查询标签页失败：{message}',
   'page.failure.noTab': '未找到当前标签页',
-  'page.failure.noContent': '页面没有内容',
-  'page.failure.blockedRaw':
-    '浏览器禁止扩展读取内部页面和扩展商店，请换一个普通网页试试',
 
   // PDF
   'page.failure.pdfNeedBackend': '请启动后端程序并重试',
@@ -94,11 +90,9 @@ export const zhCN = {
 
   // 空状态
   'empty.ready': '想了解这一页的什么？',
-  'empty.subtitle': '摘要、要点或追问细节，随时直接提问',
-  'empty.notReady': '打开网页或 PDF 即可开始',
-  'empty.suggestion.summary': '总结这一页的核心内容',
-  'empty.suggestion.threePoints': '提炼三个关键要点',
-  'empty.suggestion.example': '结合例子解释重点',
+  'empty.suggestion.summary': '总结这一页',
+  'empty.suggestion.threePoints': '用三点总结',
+  'empty.suggestion.example': '解释文中的例子',
   'empty.hasHistory': '查看本页的 {count} 段对话',
 
   // 工具步骤条（工具名由前端本地化，忽略后端 label）
@@ -126,18 +120,17 @@ export const zhCN = {
 
   // 一轮回答里折叠起来的「思考 + 工具调用」
   'round.running': '正在思考…',
-  'round.both': '思考 {secs} 秒 · {tools} 次调用',
-  'round.toolsOnly': '{tools} 次工具调用',
+  'round.both': '思考 {secs} 秒，{tools} 次调用',
   'round.thinkOnly': '思考 {secs} 秒',
 
   // 回答
-  'answer.usage': '{in} 输入 · {out} 输出',
+  'answer.usage': '{in} 输入 / {out} 输出',
   'answer.stopped': '已停止',
 
   // 输入区
   'composer.placeholder.noSettings': '请先完成连接设置',
   'composer.placeholder.noPage': '此页面暂不支持读取',
-  'composer.placeholder.ready': '问点什么…',
+  'composer.placeholder.ready': '输入问题…',
   'composer.send': '发送',
   'composer.stop': '停止',
   'composer.inputAria': '消息输入框',
@@ -268,18 +261,16 @@ export const zhCN = {
   'error.workspace.ambiguous': '要替换的文本出现多次',
 
   // 设置面板
-  'settings.title': '设置',
   'settings.section.appearance': '外观与阅读',
   'settings.section.input': '输入',
   'settings.section.connection': '后端连接',
   'settings.backendUrl': '后端地址',
-  'settings.backendHint': '本地后端',
   'settings.invalidUrl': '无效的 URL',
   'settings.remoteHint': '非本机后端（{host}）：页面正文、选区和截图都会发到这台机器',
   'settings.remoteConfirm': '后端不在本机（{host}）。页面正文、选区和截图会离开这台电脑，仍然保存？',
   'settings.token': '访问令牌',
   'settings.tokenPlaceholder': '后端未设置 token 则留空',
-  'settings.tokenHint': '需与后端配置文件中的 token 一致；仅保存在此浏览器中',
+  'settings.tokenHint': '与后端配置文件中的 token 一致',
   'settings.save': '保存',
   'settings.saving': '保存中…',
   'settings.test': '测试',
@@ -287,7 +278,7 @@ export const zhCN = {
   'settings.verbose': '显示思考与详情',
   'settings.verboseHint': '展示页面卡片、思考过程、工具调用与用量',
   'settings.pasteAsFile': '长文本转为附件',
-  'settings.pasteAsFileHint': '超过阈值时自动转为 .txt 附件，保持输入区整洁',
+  'settings.pasteAsFileHint': '超过阈值时转为 .txt 附件',
   'settings.pasteAsFileBytes': '转换阈值（字节）',
   'settings.pasteAsFileBytesHint': '按 UTF-8 字节计算（1 个汉字约 3 字节）',
   'settings.pasteAsFileBytesInvalid': '长文本阈值必须是正整数',
@@ -296,7 +287,7 @@ export const zhCN = {
   'settings.reset': '重置',
   'settings.probeOk': '已连接到 {model}',
   'settings.console': '模型与密钥配置',
-  'settings.consoleHint': '在后端配置页管理 API Key、接口与模型',
+  'settings.consoleHint': 'API Key、接口地址与默认模型',
   'settings.language': '语言',
   'settings.languageAuto': '自动',
   'settings.languageZh': '中文',

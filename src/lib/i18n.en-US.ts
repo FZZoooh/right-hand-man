@@ -15,7 +15,6 @@ export const enUS = {
   'app.renderError': 'Something went wrong',
   'app.renderErrorHint': 'The side panel hit an unexpected error. Reload it to continue.',
   'app.reload': 'Reload',
-  'header.settings.title': 'Appearance and connection settings',
   'header.reload': 'Refresh page',
 
   // Buttons under a question
@@ -75,9 +74,6 @@ export const enUS = {
   'page.failure.unknown': 'Failed to read the page',
   'page.failure.queryTabs': 'Failed to query tabs: {message}',
   'page.failure.noTab': 'No active tab found',
-  'page.failure.noContent': 'The page has no content',
-  'page.failure.blockedRaw':
-    'Blocked by the browser: internal pages and the extension gallery cannot be scripted.',
 
   // PDF
   'page.failure.pdfNeedBackend': 'Start the backend and try again',
@@ -89,12 +85,10 @@ export const enUS = {
   'page.failure.pdfNoText': 'This PDF has no extractable text layer',
 
   // Empty state
-  'empty.ready': 'Ask anything about this page',
-  'empty.subtitle': 'Summarize, unpack key points, or ask follow-up questions',
-  'empty.notReady': 'Open a web page or PDF to get started',
+  'empty.ready': 'Ask about this page',
   'empty.suggestion.summary': 'Summarize this page',
-  'empty.suggestion.threePoints': 'List three key takeaways',
-  'empty.suggestion.example': 'Explain the key example',
+  'empty.suggestion.threePoints': 'List three key points',
+  'empty.suggestion.example': 'Explain the examples',
   'empty.hasHistory': 'View {count} past chats',
 
   // Tool steps
@@ -122,18 +116,17 @@ export const enUS = {
 
   // Collapsed reasoning + tool calls
   'round.running': 'Thinking…',
-  'round.both': 'Thought {secs}s · {tools} calls',
-  'round.toolsOnly': '{tools} tool calls',
+  'round.both': 'Thought {secs}s, {tools} calls',
   'round.thinkOnly': 'Thought {secs}s',
 
   // Answer
-  'answer.usage': '{in} in · {out} out',
+  'answer.usage': '{in} in / {out} out',
   'answer.stopped': 'Stopped',
 
   // Composer
   'composer.placeholder.noSettings': 'Set up backend connection first',
   'composer.placeholder.noPage': "This page can't be read",
-  'composer.placeholder.ready': 'Ask anything…',
+  'composer.placeholder.ready': 'Ask a question…',
   'composer.send': 'Send',
   'composer.stop': 'Stop',
   'composer.inputAria': 'Message input',
@@ -264,12 +257,10 @@ export const enUS = {
   'error.workspace.ambiguous': 'The text to replace occurs more than once',
 
   // Settings panel
-  'settings.title': 'Settings',
   'settings.section.appearance': 'Appearance',
   'settings.section.input': 'Input',
   'settings.section.connection': 'Connection',
   'settings.backendUrl': 'Backend URL',
-  'settings.backendHint': 'Local backend',
   'settings.invalidUrl': 'Invalid backend URL',
   'settings.remoteHint':
     'Remote backend ({host}): page text, selections, and screenshots will be sent to that machine',
@@ -277,7 +268,7 @@ export const enUS = {
     'The backend is not on this machine ({host}). Page text, selections, and screenshots will leave this computer. Save anyway?',
   'settings.token': 'Access token',
   'settings.tokenPlaceholder': 'Leave blank if the backend has no token',
-  'settings.tokenHint': "Must match the token in the backend's settings; stored only in this browser",
+  'settings.tokenHint': "Must match the token in the backend's settings",
   'settings.save': 'Save',
   'settings.saving': 'Saving…',
   'settings.test': 'Test',
@@ -294,7 +285,7 @@ export const enUS = {
   'settings.reset': 'Reset',
   'settings.probeOk': 'Connected to {model}',
   'settings.console': 'Model & API settings',
-  'settings.consoleHint': 'Manage API key, endpoint, and default model',
+  'settings.consoleHint': 'API key, endpoint, and default model',
   'settings.language': 'Language',
   'settings.languageAuto': 'Auto',
   'settings.languageZh': '中文',

@@ -2,14 +2,10 @@
  * Settings page HTML (`GET /settings`). Deliberately no build step: one string, inline styles
  * and script; edit key / upstream / model, and a save applies on the next request (settings.json re-read).
  *
- * Styled to match the side panel's flat Material Design 3 Expressive aesthetic (neutral grayscale
- * surfaces, hairline-divided sections without nested cards, connected button groups, concentric
- * floating bottom action dock over a soft fade scrim). All copy comes from `server/i18n/*.mjs`.
+ * Styled to match the side panel's flat neutral surface hierarchy (hairline-divided sections,
+ * connected button groups, sticky bottom action bar). All copy comes from `server/i18n/*.mjs`.
  */
 import { DEFAULT_LOCALE, dictionary, format } from './i18n/index.mjs';
-
-const M3_HERO_COOKIE12 =
-  'M 32 2.2 C 34.57 2.2 36.31 7.69 38.37 8.24 C 40.42 8.79 44.67 4.91 46.9 6.19 C 49.13 7.48 47.89 13.1 49.39 14.61 C 50.9 16.11 56.52 14.87 57.81 17.1 C 59.09 19.33 55.21 23.58 55.76 25.63 C 56.31 27.69 61.8 29.43 61.8 32 C 61.8 34.57 56.31 36.31 55.76 38.37 C 55.21 40.42 59.09 44.67 57.81 46.9 C 56.52 49.13 50.9 47.89 49.39 49.39 C 47.89 50.9 49.13 56.52 46.9 57.81 C 44.67 59.09 40.42 55.21 38.37 55.76 C 36.31 56.31 34.57 61.8 32 61.8 C 29.43 61.8 27.69 56.31 25.63 55.76 C 23.58 55.21 19.33 59.09 17.1 57.81 C 14.87 56.52 16.11 50.9 14.61 49.39 C 13.1 47.89 7.48 49.13 6.19 46.9 C 4.91 44.67 8.79 40.42 8.24 38.37 C 7.69 36.31 2.2 34.57 2.2 32 C 2.2 29.43 7.69 27.69 8.24 25.63 C 8.79 23.58 4.91 19.33 6.19 17.1 C 7.48 14.87 13.1 16.11 14.61 14.61 C 16.11 13.1 14.87 7.48 17.1 6.19 C 19.33 4.91 23.58 8.79 25.63 8.24 C 27.69 7.69 29.43 2.2 32 2.2 Z';
 
 export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
   const dict = dictionary(locale);
@@ -56,8 +52,6 @@ export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
     --standard-curve: cubic-bezier(0.2, 0, 0, 1);
     --effects-fast: cubic-bezier(0.31, 0.94, 0.34, 1);
     --elev-1: 0 1px 3px 1px rgb(26 27 33 / 0.08), 0 1px 2px rgb(26 27 33 / 0.12);
-    --dock-border: color-mix(in srgb, var(--outline-variant) 85%, transparent);
-    --dock-shadow: 0 3px 14px rgb(0 0 0 / 0.08), 0 1px 3px rgb(0 0 0 / 0.05);
     --sb-thumb: color-mix(in srgb, var(--on-surface-variant) 28%, transparent);
     --sb-thumb-hover: color-mix(in srgb, var(--on-surface-variant) 55%, transparent);
   }
@@ -91,8 +85,6 @@ export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
       --outline-variant: #3d3e42;
 
       --elev-1: 0 1px 3px 1px rgb(0 0 0 / 0.35), 0 1px 2px rgb(0 0 0 / 0.45);
-      --dock-border: color-mix(in srgb, var(--outline-variant) 90%, transparent);
-      --dock-shadow: 0 4px 18px rgb(0 0 0 / 0.42), 0 1px 3px rgb(0 0 0 / 0.3);
     }
   }
 
@@ -113,10 +105,12 @@ export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
   body {
     margin: 0;
     padding: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
     background: var(--surface);
     color: var(--on-surface);
-    font: 400 13.5px/1.6 'Google Sans Flex', 'Google Sans', 'Roboto Flex', 'Roboto', 'PingFang SC', 'Noto Sans SC',
-      'Microsoft YaHei UI', system-ui, sans-serif;
+    font: 400 13.5px/1.6 system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
     -webkit-font-smoothing: antialiased;
   }
 
@@ -139,32 +133,23 @@ export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
     flex-wrap: wrap;
   }
   .brand {
-    display: flex;
-    align-items: center;
-    gap: 12px;
     min-width: 0;
   }
-  .emblem {
-    position: relative;
-    display: grid;
-    place-items: center;
-    flex: 0 0 auto;
-    width: 38px;
-    height: 38px;
-    color: var(--primary-container);
-  }
-  .emblem-icon {
-    position: absolute;
-    display: grid;
-    place-items: center;
-    color: var(--on-primary-container);
-  }
   h1 {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
     font-size: 17px;
     font-weight: 600;
     letter-spacing: -0.015em;
     line-height: 1.25;
     margin: 0;
+  }
+  .ver {
+    font-size: 12px;
+    font-weight: 400;
+    letter-spacing: 0;
+    color: var(--on-surface-variant);
   }
   .sub {
     color: var(--on-surface-variant);
@@ -217,22 +202,23 @@ export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
 
   /* Flat hairline-divided layout matching SettingsPanel */
   main {
+    width: 100%;
     max-width: 680px;
     margin: 0 auto;
-    padding: 24px 20px 140px;
+    padding: 24px 20px 32px;
+    flex: 1 0 auto;
   }
   .section + .section {
     margin-top: 28px;
     padding-top: 24px;
     border-top: 1px solid var(--outline-variant);
   }
-  .section-overline {
-    margin: 0 0 12px;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--primary);
+  .section-heading {
+    margin: 0 0 14px;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--on-surface);
   }
 
   .field {
@@ -312,6 +298,7 @@ export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
     font-size: 12px;
     line-height: 1.45;
   }
+  small:empty { display: none; }
   .note {
     color: var(--on-surface-variant);
     font-size: 12.5px;
@@ -375,18 +362,9 @@ export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
     cursor: pointer;
     transition:
       background-color 150ms var(--effects-fast),
-      border-radius 200ms var(--standard-curve),
       box-shadow 150ms var(--effects-fast);
   }
-  .btn:active:not(:disabled) { border-radius: 12px; }
-  .btn svg {
-    flex: 0 0 auto;
-    width: 16px;
-    height: 16px;
-  }
   .btn.primary {
-    min-height: 38px;
-    border-radius: 19px;
     background: var(--primary);
     color: var(--on-primary);
   }
@@ -397,10 +375,6 @@ export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
   .btn.tonal {
     background: var(--secondary-container);
     color: var(--on-secondary-container);
-  }
-  .dock-bar .btn.tonal {
-    min-height: 38px;
-    border-radius: 19px;
   }
   .btn.tonal:hover:not(:disabled) {
     background: color-mix(in srgb, var(--on-secondary-container) 8%, var(--secondary-container));
@@ -474,33 +448,19 @@ export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
     font-size: 12px;
     color: var(--on-surface);
   }
-  .status-pill {
+  .kv-status {
+    color: var(--on-surface);
+    font-size: 13px;
+  }
+  .kv-status[data-tone="warn"] {
     display: inline-flex;
     align-items: center;
-    padding: 2px 10px;
-    border-radius: 12px;
-    background: var(--surface-container);
-    color: var(--on-surface-variant);
-    font-size: 12px;
-    font-weight: 600;
-    line-height: 1.4;
-  }
-  .status-pill:empty { display: none; }
-  .status-pill[data-tone="ok"] {
-    background: var(--ok-container);
-    color: var(--ok);
-  }
-  .status-pill[data-tone="warn"] {
+    padding: 1px 8px;
+    border-radius: 10px;
     background: var(--warn-container);
     color: var(--warn);
-  }
-  .status-pill[data-tone="accent"] {
-    background: var(--primary-container);
-    color: var(--on-primary-container);
-  }
-  .status-pill[data-tone="muted"] {
-    background: var(--surface-container-highest);
-    color: var(--on-surface-variant);
+    font-size: 12px;
+    font-weight: 600;
   }
 
   button.path {
@@ -530,71 +490,27 @@ export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
     height: 14px;
   }
 
-  /* Soft bottom fade scrim + floating concentric action dock */
-  .dock-scrim {
-    position: fixed;
-    left: 0;
-    right: 0;
+  /* Flat sticky action footer matching SettingsPanel */
+  .footer {
+    position: sticky;
     bottom: 0;
-    height: 112px;
-    z-index: 15;
-    pointer-events: none;
-    background: linear-gradient(
-      to bottom,
-      color-mix(in srgb, var(--surface) 0%, transparent) 0px,
-      color-mix(in srgb, var(--surface) 22%, transparent) 22px,
-      color-mix(in srgb, var(--surface) 64%, transparent) 52px,
-      color-mix(in srgb, var(--surface) 88%, transparent) calc(100% - 18px),
-      var(--surface) 100%
-    );
+    z-index: 20;
+    background: var(--surface);
+    border-top: 1px solid var(--outline-variant);
   }
-  .dock {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 25;
-    padding: 0 20px 18px;
-    pointer-events: none;
-  }
-  .dock-inner {
-    max-width: 640px;
+  .footer-inner {
+    max-width: 680px;
     margin: 0 auto;
+    padding: 12px 20px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
   }
-  .dock-msg {
-    pointer-events: auto;
-    background: var(--surface-container-high);
-    color: var(--on-surface);
-    border: 1px solid var(--dock-border);
-    box-shadow: var(--elev-1);
-  }
-  .dock-msg.ok { border-color: color-mix(in srgb, var(--ok) 22%, transparent); }
-  .dock-msg.err { border-color: color-mix(in srgb, var(--error) 24%, transparent); }
-  /* Outer radius 28px matches 1px border + 8px padding + 19px pill button radius */
-  .dock-bar {
-    pointer-events: auto;
+  .footer-actions {
     display: flex;
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
-    padding: 8px;
-    border: 1px solid var(--dock-border);
-    border-radius: 28px;
-    background: var(--surface-container-high);
-    box-shadow: var(--dock-shadow);
-  }
-  .dock-hint {
-    margin-left: auto;
-    padding-right: 10px;
-    flex: 1 1 180px;
-    min-width: 0;
-    text-align: right;
-    font-size: 12px;
-    line-height: 1.35;
-    color: var(--on-surface-variant);
   }
 
   @media (max-width: 560px) {
@@ -605,10 +521,8 @@ export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
     }
     .kv-val,
     button.path { text-align: left; }
-    .dock { padding: 0 12px 14px; }
-    .dock-hint { display: none; }
-    .btn.primary,
-    .dock-bar .btn.tonal { flex: 1 1 0; }
+    .footer-inner { padding: 12px 16px; }
+    .footer-actions .btn { flex: 1 1 0; }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -624,16 +538,8 @@ export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
 <header class="topbar">
   <div class="topbar-inner">
     <div class="brand">
-      <div class="emblem" aria-hidden="true">
-        <svg viewBox="0 0 64 64" width="38" height="38"><path d="${M3_HERO_COOKIE12}" fill="currentColor" /></svg>
-        <span class="emblem-icon">
-          <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><path d="m19 9 1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9Zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5Z" /></svg>
-        </span>
-      </div>
-      <div>
-        <h1>${t('webui.title')}</h1>
-        <p class="sub">${t('webui.subtitle', { version })}</p>
-      </div>
+      <h1>${t('webui.title')}<span class="ver">${version}</span></h1>
+      <p class="sub">${t('webui.subtitle')}</p>
     </div>
     <div class="lang-wrap">
       <svg class="lang-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2Zm6.93 6h-2.95a15.65 15.65 0 0 0-1.38-3.56A8.03 8.03 0 0 1 18.93 8ZM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96ZM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2s.06 1.34.14 2H4.26Zm.82 2h2.95c.32 1.25.78 2.45 1.38 3.56A7.987 7.987 0 0 1 5.08 16Zm2.95-8H5.08a7.987 7.987 0 0 1 4.33-3.56A15.65 15.65 0 0 0 8.03 8ZM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96ZM14.34 14H9.66c-.09-.66-.16-1.32-.16-2s.07-1.35.16-2h4.68c.09.65.16 1.32.16 2s-.07 1.34-.16 2Zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95a8.03 8.03 0 0 1-4.33 3.56ZM16.36 14c.08-.66.14-1.32.14-2s-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38Z" /></svg>
@@ -648,14 +554,14 @@ export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
 
 <main>
   <section class="section">
-    <div class="section-overline">${t('webui.mainSection')}</div>
+    <h2 class="section-heading">${t('webui.mainSection')}</h2>
     <div class="field">
       <div class="field-head">
         <label for="apiKey">${t('webui.apiKey')}</label>
         <button class="text-danger" id="clearKey" type="button" hidden>${t('webui.clearKey')}</button>
       </div>
       <input id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="${t('webui.apiKeyPlaceholderMissing')}">
-      <small id="keyHint">${t('webui.keyHintKeep')}</small>
+      <small id="keyHint"></small>
     </div>
 
     <label class="field">
@@ -681,7 +587,7 @@ export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
   </section>
 
   <section class="section">
-    <div class="section-overline">${t('webui.toolsSection')}</div>
+    <h2 class="section-heading">${t('webui.toolsSection')}</h2>
     <p class="note">${t('webui.toolsHint')}</p>
     <label class="field">
       <span>${t('webui.toolsBaseUrl')}</span>
@@ -705,7 +611,7 @@ export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
   </section>
 
   <section class="section">
-    <div class="section-overline">${t('webui.statusSection')}</div>
+    <h2 class="section-heading">${t('webui.statusSection')}</h2>
     <div class="kv-list">
       <div class="kv-row">
         <span class="kv-label">${t('webui.metaFile')}</span>
@@ -726,11 +632,11 @@ export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
       </div>
       <div class="kv-row">
         <span class="kv-label">${t('webui.metaKey')}</span>
-        <span class="kv-val"><span class="status-pill" id="hKey">…</span></span>
+        <span class="kv-val"><span class="kv-status" id="hKey">…</span></span>
       </div>
       <div class="kv-row">
         <span class="kv-label">${t('webui.metaState')}</span>
-        <span class="kv-val"><span class="status-pill" id="hState">…</span></span>
+        <span class="kv-val"><span class="kv-status" id="hState">…</span></span>
       </div>
       <div class="kv-row">
         <span class="kv-label">${t('webui.metaTools')}</span>
@@ -740,20 +646,15 @@ export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
   </section>
 </main>
 
-<div class="dock-scrim" aria-hidden="true"></div>
-<div class="dock">
-  <div class="dock-inner">
-    <p id="msg" class="status-msg dock-msg" role="status" aria-live="polite" aria-atomic="true"></p>
-    <div class="dock-bar">
-      <button class="btn primary" id="save" type="button">
-        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9.55 17.6a1 1 0 0 1-.71-.29l-4.25-4.24a1 1 0 1 1 1.42-1.42l3.54 3.54 8.44-8.44a1 1 0 1 1 1.42 1.42l-9.15 9.14a1 1 0 0 1-.71.29Z" /></svg>
-        <span>${t('webui.save')}</span>
-      </button>
+<footer class="footer">
+  <div class="footer-inner">
+    <p id="msg" class="status-msg" role="status" aria-live="polite" aria-atomic="true"></p>
+    <div class="footer-actions">
+      <button class="btn primary" id="save" type="button">${t('webui.save')}</button>
       <button class="btn tonal" id="test" type="button" title="${t('webui.testHint')}">${t('webui.test')}</button>
-      <span class="dock-hint">${t('webui.testHint')}</span>
     </div>
   </div>
-</div>
+</footer>
 
 <script>
 const M = ${clientDict};
@@ -788,7 +689,7 @@ function m(key, vars) {
 
 function setMsg(text, kind) {
   msg.textContent = text || '';
-  msg.className = kind ? 'status-msg dock-msg ' + kind : 'status-msg dock-msg';
+  msg.className = kind ? 'status-msg ' + kind : 'status-msg';
 }
 
 function errorText(data, status) {
@@ -830,10 +731,11 @@ function fill(view) {
   $('apiKey').placeholder = view.hasKey
     ? m('webui.apiKeyPlaceholderSet', { masked: view.apiKeyMasked })
     : m('webui.apiKeyPlaceholderMissing');
-  $('keyHint').textContent = view.hasKey ? m('webui.keyHintKeep') : m('webui.keyHintNeed');
+  $('keyHint').textContent = view.hasKey ? m('webui.keyHintKeep') : '';
   $('clearKey').hidden = !view.hasKey;
   $('hKey').textContent = view.hasKey ? m('webui.keyConfigured') : m('webui.keyMissing');
-  $('hKey').dataset.tone = view.hasKey ? 'ok' : 'warn';
+  if (view.hasKey) delete $('hKey').dataset.tone;
+  else $('hKey').dataset.tone = 'warn';
   $('toolsBaseUrl').value = view.toolsBaseUrl || '';
   $('toolsApiKey').placeholder = view.hasToolKey
     ? m('webui.apiKeyPlaceholderSet', { masked: view.toolApiKeyMasked })
@@ -848,9 +750,9 @@ async function refreshHealth() {
     $('hBase').textContent = h.baseUrl || '';
     $('hModel').textContent = h.model || '';
     $('hKey').textContent = h.hasKey ? m('webui.keyConfigured') : m('webui.keyMissing');
-    $('hKey').dataset.tone = h.hasKey ? 'ok' : 'warn';
+    if (h.hasKey) delete $('hKey').dataset.tone;
+    else $('hKey').dataset.tone = 'warn';
     $('hState').textContent = h.statefulActive ? m('webui.stateful') : m('webui.stateless');
-    $('hState').dataset.tone = h.statefulActive ? 'accent' : 'muted';
     // /health reports the resolved tools provider (inheritance already applied)
     $('hTools').textContent = h.toolsBaseUrl || '';
   } catch (err) {
@@ -860,7 +762,6 @@ async function refreshHealth() {
     $('hBase').textContent = text;
     $('hModel').textContent = '';
     $('hState').textContent = '';
-    delete $('hState').dataset.tone;
     $('hTools').textContent = '';
   }
 }
