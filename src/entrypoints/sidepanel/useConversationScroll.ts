@@ -10,6 +10,10 @@ interface ScrollRefs {
   listEnd: React.RefObject<HTMLDivElement | null>;
 }
 
+function bottomDock(el: HTMLElement): number {
+  return parseFloat(getComputedStyle(el).getPropertyValue('--composer-dock')) || 0;
+}
+
 function createScrollController(refs: ScrollRefs, setShowScrollBtn: (show: boolean) => void) {
   const valueRef = <T,>(value: T) => ({ current: value });
   const scrollConversation = valueRef<string | null>(null);
@@ -110,8 +114,18 @@ function createScrollController(refs: ScrollRefs, setShowScrollBtn: (show: boole
   const refreshScrollBtn = (el: HTMLElement) => {
     const end = refs.listEnd.current;
     if (!end) return;
-    const gap = end.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom;
+    const gap = end.getBoundingClientRect().bottom - (el.getBoundingClientRect().bottom - bottomDock(el));
     setShowScrollBtn(gap > 1);
+  };
+
+  /** Re-baseline height when the overlaid composer dock changes size, keeping a bottom-pinned
+   * view glued above the rising composer without shifting a scrolled-up reader. */
+  const syncBottomDock = () => {
+    const el = refs.list.current;
+    if (!el) return;
+    contentHeight.current = el.scrollHeight - spacerHeight.current;
+    if (stickToBottom.current && spacerHeight.current <= 0) scrollTo(el, el.scrollHeight);
+    refreshScrollBtn(el);
   };
 
   const animateLeadTo = (el: HTMLElement, top: number) => {
@@ -231,7 +245,8 @@ function createScrollController(refs: ScrollRefs, setShowScrollBtn: (show: boole
     stickToBottom.current = false;
     const listRect = el.getBoundingClientRect();
     const rowRect = row.getBoundingClientRect();
-    let top = el.scrollTop + Math.max(0, rowRect.bottom - listRect.bottom);
+    const visibleBottom = listRect.bottom - bottomDock(el) - 10;
+    let top = el.scrollTop + Math.max(0, rowRect.bottom - visibleBottom);
     const need = top + el.clientHeight - el.scrollHeight;
     if (need > 0) applySpacer(spacerHeight.current + need);
     top = Math.min(top, Math.max(0, el.scrollHeight - el.clientHeight));
@@ -301,6 +316,7 @@ function createScrollController(refs: ScrollRefs, setShowScrollBtn: (show: boole
     animateScrollTo,
     clearCenterLock,
     syncContentHeight,
+    syncBottomDock,
     scrollToBottom,
     refreshScrollBtn,
     animateLeadTo,
@@ -392,8 +408,9 @@ export function useConversationScroll({
       const userTop = userRect.top - listRect.top + el.scrollTop;
       scroll.stickToBottom.current = false;
       const userCount = messages.reduce((count, message) => count + (message.role === 'user' ? 1 : 0), 0);
+      const visibleHeight = Math.max(0, el.clientHeight - bottomDock(el));
       if (userCount === 1) {
-        const lead = Math.max(0, el.clientHeight - userRect.height - userTop);
+        const lead = Math.max(0, visibleHeight - userRect.height - userTop);
         scroll.cancelLeadAnim();
         scroll.applyLead(lead);
         scroll.contentHeight.current = el.scrollHeight - scroll.spacerHeight.current;
@@ -404,7 +421,7 @@ export function useConversationScroll({
       }
       scroll.cancelLeadAnim();
       scroll.applyLead(0);
-      const target = Math.max(0, userTop + userRect.height / 2 - el.clientHeight / 2);
+      const target = Math.max(0, userTop + userRect.height / 2 - visibleHeight / 2);
       scroll.applySpacer(target + el.clientHeight - el.scrollHeight);
       scroll.contentHeight.current = el.scrollHeight - scroll.spacerHeight.current;
       scroll.animateScrollTo(el, target);
@@ -468,6 +485,7 @@ export function useConversationScroll({
     conversationAssigned: scroll.conversationAssigned,
     clearCenterLock: scroll.clearCenterLock,
     syncContentHeight: scroll.syncContentHeight,
+    syncBottomDock: scroll.syncBottomDock,
     refreshScrollBtn: scroll.refreshScrollBtn,
     scrollTo: scroll.scrollTo,
     scrollToBottom: scroll.scrollToBottom,

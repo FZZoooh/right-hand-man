@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { IconAttachmentFile, IconClose, IconPlus } from '@/components/icons';
+import { IconAttachmentFile, IconClose, IconPlus, M3LoadingIndicator } from '@/components/icons';
 import {
   ATTACHMENT_ACCEPT,
   attachmentImageUrl,
@@ -78,7 +78,7 @@ function AttachmentCard({ item, settings, onRemove, onPreview }: CardProps) {
       ) : (
         <span className="att-thumb">
           {thumb}
-          {uploading && <span className="att-spin" aria-hidden="true" />}
+          {uploading && <M3LoadingIndicator size={22} contained className="att-loader" />}
         </span>
       )}
       <span className="att-meta">

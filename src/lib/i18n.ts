@@ -8,6 +8,7 @@ import { enUS } from './i18n.en-US';
 export const zhCN = {
 
   // 顶栏
+  'header.chat': '对话',
   'header.newChat': '新对话',
   'header.newChat.title': '开始新对话',
   'header.history': '历史',
@@ -16,30 +17,30 @@ export const zhCN = {
   'app.renderError': '界面出错了',
   'app.renderErrorHint': '扩展界面遇到未处理的错误，可以重新加载侧边栏继续。',
   'app.reload': '重新加载',
-  'header.settings.title': '设置后端地址与模型',
-  'header.reload': '重读',
+  'header.settings.title': '外观与连接设置',
+  'header.reload': '刷新页面内容',
 
   // 用户提问下方的小按钮
   'question.copy': '复制',
   'question.copied': '已复制',
-  'question.edit': '编辑这条提问',
+  'question.edit': '编辑提问',
   'question.edit.cancel': '取消',
-  'question.edit.send': '发送',
+  'question.edit.send': '更新并发送',
 
   // 回答底部的小按钮
   'answer.copy': '复制',
   'answer.copied': '已复制',
   'answer.regenerate': '重新生成',
-  'answer.regenerate.title': '重试（将覆盖）',
+  'answer.regenerate.title': '重新生成此回答',
   'scroll.toBottom': '滚动到底部',
 
   // 历史列表
-  'history.hint': '该站点的对话记录',
-  'history.empty': '还没有记录',
+  'history.hint': '本页历史对话',
+  'history.empty': '暂无历史对话',
   'history.untitled': '无标题',
-  'history.count': '共 {count} 轮',
-  'history.delete': '删除这段对话',
-  'history.deleteConfirm': '删除这段对话？操作不可撤销',
+  'history.count': '{count} 轮',
+  'history.delete': '删除对话',
+  'history.deleteConfirm': '删除后将无法恢复这段对话及其附件。',
   'history.deleteCancel': '取消',
   'history.deleteAction': '删除',
   'history.loadEarlier': '加载更早的消息',
@@ -55,20 +56,20 @@ export const zhCN = {
   'weekday.6': '周六',
 
   // 页面卡片
-  'page.text': '正文',
-  'page.text.hide': '收起',
+  'page.text': '查看页面正文',
+  'page.text.hide': '收起页面正文',
+  'page.text.close': '返回对话',
   'page.title.untitled': '无标题',
   'page.chars': '{count} 字',
   'page.tokens': '约 {count} tokens',
-  'page.tookMS': '用时 {count} ms',
   'page.pdf': 'PDF {pages} 页',
-  'page.text.title': '提取到的正文',
-  'page.copy': '复制 Markdown',
+  'page.text.title': '页面正文',
+  'page.copy': '复制',
   'page.copied': '已复制',
   'page.text.empty': '未提取到正文',
 
   // 读不到页面的各种原因
-  'page.failure.title': '读不到这个页面',
+  'page.failure.title': '无法读取此页面',
   'page.failure.restricted':
     '浏览器内部页面由于安全限制不允许扩展读取，请换一个普通网页试试',
   'page.failure.permission':
@@ -92,12 +93,13 @@ export const zhCN = {
     '此 PDF 没有可抽取的文字层',
 
   // 空状态
-  'empty.ready': '就此页内容提问',
-  'empty.notReady': '请先打开一个网页或 PDF 文件',
-  'empty.suggestion.summary': '这一页讲了什么？',
-  'empty.suggestion.threePoints': '用三点总结',
-  'empty.suggestion.example': '文中的例子能再解释一下吗？',
-  'empty.hasHistory': '此页有 {count} 段历史对话，从“历史”选项卡继续',
+  'empty.ready': '想了解这一页的什么？',
+  'empty.subtitle': '摘要、要点或追问细节，随时直接提问',
+  'empty.notReady': '打开网页或 PDF 即可开始',
+  'empty.suggestion.summary': '总结这一页的核心内容',
+  'empty.suggestion.threePoints': '提炼三个关键要点',
+  'empty.suggestion.example': '结合例子解释重点',
+  'empty.hasHistory': '查看本页的 {count} 段对话',
 
   // 工具步骤条（工具名由前端本地化，忽略后端 label）
   'tool.read_page': '读取页面',
@@ -123,19 +125,19 @@ export const zhCN = {
   'tool.failed': '失败',
 
   // 一轮回答里折叠起来的「思考 + 工具调用」
-  'round.running': '正在思考与调用工具…',
-  'round.both': '思考了 {secs} 秒，调用了 {tools} 次工具',
-  'round.toolsOnly': '调用了 {tools} 次工具',
-  'round.thinkOnly': '思考了 {secs} 秒',
+  'round.running': '正在思考…',
+  'round.both': '思考 {secs} 秒 · {tools} 次调用',
+  'round.toolsOnly': '{tools} 次工具调用',
+  'round.thinkOnly': '思考 {secs} 秒',
 
   // 回答
-  'answer.usage': ' 累计输入 {in} tokens 并输出 {out} tokens',
+  'answer.usage': '{in} 输入 · {out} 输出',
   'answer.stopped': '已停止',
 
   // 输入区
-  'composer.placeholder.noSettings': '请先填写设置',
-  'composer.placeholder.noPage': '当前页面无法读取',
-  'composer.placeholder.ready': '给 RightHandMan 发送消息',
+  'composer.placeholder.noSettings': '请先完成连接设置',
+  'composer.placeholder.noPage': '此页面暂不支持读取',
+  'composer.placeholder.ready': '问点什么…',
   'composer.send': '发送',
   'composer.stop': '停止',
   'composer.inputAria': '消息输入框',
@@ -189,7 +191,7 @@ export const zhCN = {
   'math.close': '关闭',
 
   // 代码块头部（语言标签 + 复制按钮）
-  'code.copy': '复制',
+  'code.copy': '复制代码',
   'code.copied': '已复制',
 
   // 错误
@@ -267,7 +269,9 @@ export const zhCN = {
 
   // 设置面板
   'settings.title': '设置',
-  'settings.close': '收起',
+  'settings.section.appearance': '外观与阅读',
+  'settings.section.input': '输入',
+  'settings.section.connection': '后端连接',
   'settings.backendUrl': '后端地址',
   'settings.backendHint': '本地后端',
   'settings.invalidUrl': '无效的 URL',
@@ -278,27 +282,27 @@ export const zhCN = {
   'settings.tokenHint': '需与后端配置文件中的 token 一致；仅保存在此浏览器中',
   'settings.save': '保存',
   'settings.saving': '保存中…',
-  'settings.test': '测试连接',
+  'settings.test': '测试',
   'settings.testing': '测试中…',
-  'settings.verbose': '显示详细信息',
-  'settings.verboseHint': '显示页面信息、思考过程、工具调用和用量统计',
-  'settings.pasteAsFile': '长文本粘贴为附件',
-  'settings.pasteAsFileHint': '粘贴的文本长度达到阈值时，转为 .txt 附件，而不是插入输入框',
-  'settings.pasteAsFileBytes': '长文本阈值（字节数）',
-  'settings.pasteAsFileBytesHint': '按 UTF-8 计算，一个汉字通常为 3 字节',
+  'settings.verbose': '显示思考与详情',
+  'settings.verboseHint': '展示页面卡片、思考过程、工具调用与用量',
+  'settings.pasteAsFile': '长文本转为附件',
+  'settings.pasteAsFileHint': '超过阈值时自动转为 .txt 附件，保持输入区整洁',
+  'settings.pasteAsFileBytes': '转换阈值（字节）',
+  'settings.pasteAsFileBytesHint': '按 UTF-8 字节计算（1 个汉字约 3 字节）',
   'settings.pasteAsFileBytesInvalid': '长文本阈值必须是正整数',
-  'answer.thinking': '正在思考',
+  'answer.thinking': '正在思考…',
   'answer.truncated': '本轮被中断，回答可能不完整',
-  'settings.reset': '恢复默认',
+  'settings.reset': '重置',
   'settings.probeOk': '已连接到 {model}',
-  'settings.console': '打开后端配置页',
-  'settings.consoleHint': '配置 API 密钥、端点和模型名',
-  'settings.language': '界面语言',
-  'settings.languageAuto': '跟随浏览器',
-  'settings.languageZh': '简体中文',
+  'settings.console': '模型与密钥配置',
+  'settings.consoleHint': '在后端配置页管理 API Key、接口与模型',
+  'settings.language': '语言',
+  'settings.languageAuto': '自动',
+  'settings.languageZh': '中文',
   'settings.languageEn': 'English',
   'settings.theme': '主题',
-  'settings.themeAuto': '跟随浏览器',
+  'settings.themeAuto': '自动',
   'settings.themeLight': '浅色',
   'settings.themeDark': '深色',
   'settings.fontSize': '回答字号',

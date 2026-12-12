@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { IconChevron, IconSparkle, M3LoadingIndicator } from '@/components/icons';
 import { t } from '@/lib/i18n';
 
-/** "Thinking" placeholder before answer text: fades in, then fades out and collapses once text arrives */
+/** "Thinking" placeholder before answer text: morphing M3 loading indicator + shimmer label */
 export function ThinkingFade({ show }: { show: boolean }) {
   const [mounted, setMounted] = useState(show);
   const [closing, setClosing] = useState(false);
@@ -19,7 +20,12 @@ export function ThinkingFade({ show }: { show: boolean }) {
   }, [show, mounted]);
 
   if (!mounted) return null;
-  return <div className={`thinking${closing ? ' out' : ''}`}>{t('answer.thinking')}</div>;
+  return (
+    <div className={`thinking${closing ? ' out' : ''}`}>
+      <M3LoadingIndicator size={18} />
+      <span>{t('answer.thinking')}</span>
+    </div>
+  );
 }
 
 /** Thinking/tool block: open while streaming, auto-collapsed after; a manual collapse is not undone by later tokens */
@@ -27,7 +33,7 @@ export function RoundPanel({ active, summary, children }: { active: boolean; sum
   const ref = useRef<HTMLDetailsElement>(null);
   const wasActive = useRef(active);
   // Bumped every time the block opens; rekeys the body so the expand animation replays. A plain
-  // `.round[open]` animation is not enough: Chromium ≥131 keeps closed-<details> content rendered
+  // `.round[open]` animation is not enough: Chromium >=131 keeps closed-<details> content rendered
   // (content-visibility: hidden on ::details-content), so the animation survives the collapse
   // (fill mode both) and never restarts on reopen.
   const [openEpoch, setOpenEpoch] = useState(0);
@@ -50,7 +56,11 @@ export function RoundPanel({ active, summary, children }: { active: boolean; sum
 
   return (
     <details ref={ref} className="round" open={active}>
-      <summary>{summary}</summary>
+      <summary className="round-summary">
+        {active ? <M3LoadingIndicator size={16} /> : <IconSparkle className="round-ico" />}
+        <span className="round-summary-text">{summary}</span>
+        <IconChevron className="round-chev" />
+      </summary>
       <div className="round-body" key={openEpoch}>
         {children}
       </div>
