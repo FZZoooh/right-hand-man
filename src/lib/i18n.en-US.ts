@@ -275,6 +275,8 @@ export const enUS = {
   'settings.testing': 'Testing…',
   'settings.verbose': 'Show details',
   'settings.verboseHint': 'Page card, thinking, tools, and usage',
+  'settings.renderUserMarkdown': 'Render Markdown in user messages',
+  'settings.renderUserMarkdownHint': 'Format Markdown and LaTeX math in your messages',
   'settings.pasteAsFile': 'Attach long pastes as files',
   'settings.pasteAsFileHint': 'Turn long pasted text into a .txt file',
   'settings.pasteAsFileWords': 'Word limit',

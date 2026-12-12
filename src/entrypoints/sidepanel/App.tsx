@@ -157,7 +157,15 @@ function errText(err: unknown): string {
  * from chips the composer serialized. The backend converts chips to Markdown blockquotes for the
  * model — a literal <q> typed in an HTML discussion is no chip and renders as plain text.
  */
-function renderUserText(content: string) {
+function renderUserText(
+  content: string,
+  markdown?: {
+    baseUrl?: string;
+    onQuoteMath?: (source: string) => void;
+    mathClickAction?: Settings['mathClickAction'];
+    showToast?: (message: string) => void;
+  },
+) {
   return content.split(/(<pageask-quote>[\s\S]*?<\/pageask-quote>|<pageask-file>[\s\S]*?<\/pageask-file>)/g).map((part, i) => {
     const m = /^<(pageask-quote|pageask-file)>([\s\S]*)<\/\1>$/.exec(part);
     if (m) {
@@ -168,6 +176,19 @@ function renderUserText(content: string) {
         <span className="bubble-q" data-quote-file={m[1] === 'pageask-file' ? '1' : undefined} key={i}>
           <span className="bubble-q-text">{quoteChipLabel(text)}</span>
         </span>
+      );
+    }
+    if (!part) return null;
+    if (markdown && part.trim()) {
+      return (
+        <MarkdownView
+          key={i}
+          text={part}
+          baseUrl={markdown.baseUrl}
+          onQuoteMath={markdown.onQuoteMath}
+          mathClickAction={markdown.mathClickAction}
+          showToast={markdown.showToast}
+        />
       );
     }
     return <span key={i}>{part}</span>;
@@ -1818,7 +1839,17 @@ export default function App() {
                               <span className="sel-hint-text">{userMsg.selection}</span>
                             </div>
                           )}
-                          {renderUserText(userMsg.content)}
+                          {renderUserText(
+                            userMsg.content,
+                            settings?.renderUserMarkdown
+                              ? {
+                                  baseUrl: page?.url,
+                                  onQuoteMath: insertQuoteChip,
+                                  mathClickAction: settings.mathClickAction,
+                                  showToast,
+                                }
+                              : undefined,
+                          )}
                         </div>
                       </div>
                     )}

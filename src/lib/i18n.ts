@@ -277,6 +277,8 @@ export const zhCN = {
   'settings.testing': '测试中…',
   'settings.verbose': '显示思考与详情',
   'settings.verboseHint': '展示页面卡片、思考过程、工具调用与用量',
+  'settings.renderUserMarkdown': '渲染用户消息格式',
+  'settings.renderUserMarkdownHint': '在用户消息中渲染 Markdown 与 LaTeX 公式',
   'settings.pasteAsFile': '长文本转为附件',
   'settings.pasteAsFileHint': '粘贴内容较长时自动转为 .txt 附件',
   'settings.pasteAsFileWords': '字数阈值',

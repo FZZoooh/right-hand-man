@@ -1067,6 +1067,25 @@ button:disabled {
   word-break: break-word;
 }
 
+.bubble .md {
+  white-space: normal;
+}
+
+.bubble .md code {
+  background: color-mix(in srgb, var(--md-sys-color-on-primary-container) 11%, transparent);
+  color: inherit;
+}
+
+.bubble .md pre code {
+  background: none;
+  color: var(--md-sys-color-on-surface);
+}
+
+.bubble .md blockquote {
+  color: inherit;
+  opacity: 0.88;
+}
+
 .answer {
   width: 100%;
 }

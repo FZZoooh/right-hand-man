@@ -28,6 +28,8 @@ export interface Settings {
   pasteAsFileWords: number;
   /** How clicking a rendered LaTeX formula behaves */
   mathClickAction: MathClickAction;
+  /** Render Markdown and LaTeX inside sent user message bubbles */
+  renderUserMarkdown: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -40,6 +42,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pasteAsFile: true,
   pasteAsFileWords: 2000,
   mathClickAction: 'popup',
+  renderUserMarkdown: false,
 };
 
 export function validPasteWords(n: unknown): n is number {
@@ -63,6 +66,7 @@ function pick(raw: Partial<Settings> | undefined): Settings {
     pasteAsFile: raw?.pasteAsFile !== false,
     pasteAsFileWords: validPasteWords(pasteWords) ? pasteWords : DEFAULT_SETTINGS.pasteAsFileWords,
     mathClickAction: raw?.mathClickAction === 'direct' ? 'direct' : 'popup',
+    renderUserMarkdown: raw?.renderUserMarkdown === true,
   };
 }
 

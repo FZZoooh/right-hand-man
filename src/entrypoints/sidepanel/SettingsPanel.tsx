@@ -119,6 +119,7 @@ export function SettingsPanel({ value, onDone, showToast }: Props) {
       pasteAsFile: draft.pasteAsFile,
       pasteAsFileWords: pasteWordsOk ? pasteWords : value.pasteAsFileWords,
       mathClickAction: draft.mathClickAction,
+      renderUserMarkdown: draft.renderUserMarkdown,
     };
   };
 
@@ -235,6 +236,13 @@ export function SettingsPanel({ value, onDone, showToast }: Props) {
             hint={t('settings.verboseHint')}
             checked={draft.verbose}
             onChange={(checked) => patch({ verbose: checked })}
+          />
+
+          <M3SwitchRow
+            label={t('settings.renderUserMarkdown')}
+            hint={t('settings.renderUserMarkdownHint')}
+            checked={draft.renderUserMarkdown}
+            onChange={(checked) => patch({ renderUserMarkdown: checked })}
           />
 
           <div className="field">
