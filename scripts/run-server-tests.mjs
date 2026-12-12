@@ -35,6 +35,7 @@ const TESTS = [
   'test-i18n-chat.mjs',
   'test-sse-crlf.mjs',
   'test-pdf-limits.mjs',
+  'test-pdf-enhanced.mjs',
   'test-history-page.mjs',
   'test-hist-time.mjs',
   'test-markdown-stream.mjs',

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ClipboardEvent, DragEvent, FormEvent, KeyboardEvent, RefObject } from 'react';
-import { IconExpand, IconQuoteMark, IconSend, IconStop } from '@/components/icons';
+import { IconClose, IconExpand, IconQuoteMark, IconSend, IconStop } from '@/components/icons';
 import { hasTransferFiles, type DraftAttachment } from '@/lib/attachments';
 import { t } from '@/lib/i18n';
 import type { Settings } from '@/lib/settings';
@@ -33,6 +33,7 @@ interface ComposerProps {
   onPreview: (target: PreviewTarget) => void;
   onSend: () => void;
   onExplainSelection: () => void;
+  onClearSelection?: () => void;
   onStop: () => void;
 }
 
@@ -65,6 +66,7 @@ export function Composer({
   onPreview,
   onSend,
   onExplainSelection,
+  onClearSelection,
   onStop,
 }: ComposerProps) {
   const placeholder = !configured
@@ -145,6 +147,17 @@ export function Composer({
             <IconQuoteMark className="sel-hint-mark" />
             {/* Always one line: CSS truncates it, so a long selection cannot stretch the row */}
             <span className="sel-hint-text">{selectionHint}</span>
+            {onClearSelection && (
+              <button
+                type="button"
+                className="sel-hint-clear"
+                title={t('composer.selection.clear')}
+                aria-label={t('composer.selection.clear')}
+                onClick={onClearSelection}
+              >
+                <IconClose />
+              </button>
+            )}
           </div>
         </div>
       )}

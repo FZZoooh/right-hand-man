@@ -102,6 +102,19 @@ export function sniffImageMime(buf) {
   return null;
 }
 
+/**
+ * Store a raw image buffer (PNG/JPEG/WebP/GIF) in the content-addressed image store and return
+ * its `base64_encoded_image://<hash>` reference, or null when invalid/oversized/unwritable.
+ */
+export function storeImageBuffer(buf, { maxBytes = MAX_IMAGE_BYTES } = {}) {
+  if (!buf?.length || buf.length > maxBytes) return null;
+  const buffer = Buffer.isBuffer(buf) ? buf : Buffer.from(buf);
+  if (!sniffImageMime(buffer)) return null;
+  // Match replaceInlineImages() hashing: SHA-256 over the canonical base64 representation.
+  const hash = createHash('sha256').update(buffer.toString('base64')).digest('hex').slice(0, 32);
+  return storeBytes(buffer, hash) ? `${IMAGE_REF_SCHEME}${hash}` : null;
+}
+
 /** Content-addressed write (temp file + rename, like saveShot); false when the bytes were not stored. */
 function storeBytes(buf, hash) {
   const target = join(imagesDir, hash);

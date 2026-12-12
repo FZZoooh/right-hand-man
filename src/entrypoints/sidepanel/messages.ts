@@ -195,6 +195,7 @@ const TOOL_LABEL_KEYS: Record<string, MessageKey> = {
   web_search: 'tool.web_search',
   fetch_url: 'tool.fetch_url',
   screenshot: 'tool.screenshot',
+  render_pdf_page: 'tool.render_pdf_page',
   view_image: 'tool.view_image',
 };
 
@@ -216,15 +217,30 @@ export function toolDetail(name: string, args: Record<string, unknown> | null): 
     const target = typeof args.new_name === 'string' && args.new_name.trim() ? args.new_name : '';
     return target ? `${source} → ${target}` : source;
   }
-  if (name === 'read_page' || name === 'read_file') {
+  if (name === 'render_pdf_page') {
+    const p = Number(args.page);
+    return Number.isFinite(p) && p > 0 ? t('tool.detail.page', { page: Math.trunc(p) }) : '';
+  }
+  if (name === 'read_page' || name === 'read_file' || name === 'fetch_url') {
     if (name === 'read_page' && args.scope === 'viewport') return t('tool.detail.viewport');
+    if (args.scope === 'outline') return t('tool.detail.outline');
+    const pStart = Number.isFinite(args.page_start) ? Math.trunc(Number(args.page_start)) : 0;
+    const pEnd = Number.isFinite(args.page_end) ? Math.trunc(Number(args.page_end)) : 0;
+    if (pStart > 0 || pEnd > 0) {
+      const start = pStart > 0 ? pStart : pEnd;
+      const end = pEnd >= start ? pEnd : start;
+      return start === end
+        ? t('tool.detail.page', { page: start })
+        : t('tool.detail.pages', { start, end });
+    }
     const q = typeof args.query === 'string' ? args.query : '';
     if (q) return t('tool.detail.search', { query: q });
     const offset = Number(args.offset) || 0;
-    return offset > 0 ? t('tool.detail.offset', { start: offset + 1 }) : t('tool.detail.full');
+    if (offset > 0) return t('tool.detail.offset', { start: offset + 1 });
+    return name === 'fetch_url' ? String(args.url ?? '') : t('tool.detail.full');
   }
   if (name === 'web_search') return String(args.query ?? '');
-  if (name === 'fetch_url' || name === 'view_image') return String(args.url ?? '');
+  if (name === 'view_image') return String(args.url ?? '');
   return '';
 }
 

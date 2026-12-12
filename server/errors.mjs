@@ -34,6 +34,9 @@ export function normalizePdfCode(code) {
       pdf_not_found: 'pdf.not_found',
       pdf_not_file: 'pdf.not_file',
       pdf_too_big: 'pdf.too_big',
+      pdf_encrypted: 'pdf.encrypted',
+      pdf_bad_page: 'pdf.bad',
+      pdf_render_unavailable: 'pdf.failed',
       pdf_failed: 'pdf.failed',
     }[code] ?? 'pdf.failed'
   );

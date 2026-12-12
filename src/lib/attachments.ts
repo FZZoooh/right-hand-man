@@ -36,6 +36,7 @@ export interface DraftAttachment {
 
 export const MAX_ATTACHMENTS = 10;
 export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
+export const MAX_PDF_ATTACHMENT_BYTES = 45 * 1024 * 1024;
 const IMAGE_MAX_EDGE = 2048;
 
 const TEXT_EXTENSIONS = [

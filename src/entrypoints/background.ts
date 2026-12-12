@@ -1,6 +1,10 @@
 import { resolveLocale, setLocale, t } from '@/lib/i18n';
 import { loadSettings } from '@/lib/settings';
 
+function isDocumentUrl(url?: string): url is string {
+  return typeof url === 'string' && /^(https?|file):/i.test(url);
+}
+
 export default defineBackground(() => {
   // Clicking the toolbar icon opens the side panel directly.
   const enableActionToOpen = () => {
@@ -65,5 +69,46 @@ export default defineBackground(() => {
     browser.sidePanel
       .open(target)
       .catch((err: unknown) => console.warn('[pageask] sidePanel.open failed', target, err));
+
+    // When invoked on a PDF selection (where DOM injection cannot read window.getSelection),
+    // resolve the real document URL and selection asynchronously after sidePanel.open().
+    void (async () => {
+      let docUrl = isDocumentUrl(tab?.url) ? tab.url : isDocumentUrl(info.pageUrl) ? info.pageUrl : '';
+      let activeTabId = typeof tab?.id === 'number' && tab.id > 0 ? tab.id : undefined;
+
+      if (!docUrl || activeTabId == null) {
+        const [active] = await browser.tabs.query({ active: true, lastFocusedWindow: true }).catch(() => []);
+        if (!docUrl && isDocumentUrl(active?.url)) docUrl = active.url;
+        if (activeTabId == null && typeof active?.id === 'number' && active.id > 0) activeTabId = active.id;
+      }
+
+      let selected = info.selectionText?.replace(/\s+/g, ' ').trim() ?? '';
+      if (!selected && activeTabId != null) {
+        try {
+          const results = await browser.scripting.executeScript({
+            target: { tabId: activeTabId, allFrames: true },
+            func: () => window.getSelection()?.toString() ?? '',
+          });
+          for (const frame of results) {
+            const text = typeof frame?.result === 'string' ? frame.result.replace(/\s+/g, ' ').trim() : '';
+            if (text) {
+              selected = text;
+              break;
+            }
+          }
+        } catch {
+          /* built-in PDF viewer frames block executeScript */
+        }
+      }
+
+      if (!selected) return;
+      const payload = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        text: selected.slice(0, 4000),
+        url: docUrl,
+        ts: Date.now(),
+      };
+      await browser.storage.session.set({ 'pageask.pendingSelection': payload }).catch(() => {});
+    })();
   });
 });

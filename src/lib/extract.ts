@@ -1,7 +1,14 @@
 import Defuddle from 'defuddle/full';
 import { normalizeTableSpans } from '@/lib/table-markdown.mjs';
 import { t } from '@/lib/i18n';
-import { looksLikePdfUrl, PdfReadError, readPdfFromTab } from '@/lib/pdf';
+import {
+  looksLikePdfHint,
+  looksLikePdfUrl,
+  PdfReadError,
+  probePdfUrl,
+  readPdfFromTab,
+  type PdfOutlineItem,
+} from '@/lib/pdf';
 import { sameDocumentUrl } from '@/lib/settings';
 
 /** Whatever comes back from the target tab, untouched */
@@ -13,6 +20,7 @@ export interface RawPage {
   html: string;
   selection: string;
   viewport: ViewportSnapshot;
+  embeddedPdfUrl?: string;
 }
 
 /** What is on screen right now (the screenful the user is looking at) */
@@ -40,6 +48,14 @@ export interface ExtractedPage {
   kind?: 'web' | 'pdf';
   /** PDF page count */
   pages?: number;
+  /** Backend cache id for lazy PDF page lookups & rendering */
+  pdfId?: string;
+  truncated?: boolean;
+  hasText?: boolean;
+  outline?: PdfOutlineItem[];
+  pageChars?: number[];
+  /** Current 1-based page parsed from #page=N in the viewer URL */
+  currentPage?: number;
 }
 
 export type ReadFailureReason = 'restricted' | 'permission' | 'empty' | 'unknown';
@@ -65,6 +81,24 @@ export function grabPage() {
   // pushState and replaceState can change the URL for an SPA route or a passive scroll marker.
   // The navigation entry belongs to the hard-loaded document and resets only on a real navigation.
   const pageUrl = performance.getEntriesByType('navigation')[0]?.name || currentUrl;
+
+  let embeddedPdfUrl = '';
+  try {
+    if (document.contentType === 'application/pdf') {
+      embeddedPdfUrl = currentUrl;
+    } else {
+      const embed = document.querySelector<HTMLEmbedElement | HTMLObjectElement>(
+        'embed[type="application/pdf" i], object[type="application/pdf" i]',
+      );
+      const bodyLen = (document.body?.innerText ?? '').trim().length;
+      if (embed && bodyLen < 200) {
+        const src = embed.getAttribute('src') || embed.getAttribute('data') || '';
+        if (src) embeddedPdfUrl = new URL(src, currentUrl).href;
+      }
+    }
+  } catch {
+    /* invalid embed URL; proceed with normal DOM extraction */
+  }
 
   const DROP = 'script,style,noscript,iframe,svg,canvas,video,audio,object,embed';
   const clone = document.documentElement.cloneNode(true) as HTMLElement;
@@ -125,6 +159,7 @@ export function grabPage() {
       scrollHeight: Math.round(document.documentElement?.scrollHeight || 0),
       text: visible,
     },
+    embeddedPdfUrl: embeddedPdfUrl || undefined,
   };
 }
 
@@ -298,7 +333,9 @@ function errMsg(err: unknown): string {
 }
 
 /** Read the current tab of the current window and extract its text. */
-export async function readActiveTab(opts: { backendUrl?: string; token?: string } = {}): Promise<ReadResult> {
+export async function readActiveTab(
+  opts: { backendUrl?: string; token?: string; force?: boolean } = {},
+): Promise<ReadResult> {
   let tabs: Array<{ id?: number; url?: string; title?: string }>;
   try {
     tabs = await browser.tabs.query({ active: true, currentWindow: true });
@@ -321,14 +358,10 @@ export async function readActiveTab(opts: { backendUrl?: string; token?: string 
   }
 
   // PDFs take another path: the built-in viewer exposes no DOM, so the bytes go to the backend.
-  // arxiv's /pdf/2401.12345 has no .pdf suffix, so a title ending in .pdf is a hint, not proof:
-  // if the bytes turn out to be HTML, fall through to normal DOM extraction instead of failing.
-  if (looksLikePdfUrl(tab.url) && tab.url) {
-    return readPdfTab(tab.url, tab.title, opts.backendUrl, opts.token);
-  }
-  const pdfByTitle = /\.pdf\s*$/i.test((tab.title ?? '').trim());
-  if (pdfByTitle && tab.url) {
-    const attempt = await readPdfTab(tab.url, tab.title, opts.backendUrl, opts.token);
+  // Both explicit URLs and soft hints (arXiv /pdf/..., title ending in .pdf) fall through to DOM
+  // extraction when the response turns out not to be %PDF-.
+  if (tab.url && (looksLikePdfUrl(tab.url) || looksLikePdfHint(tab.url, tab.title))) {
+    const attempt = await readPdfTab(tab.url, tab.title, opts.backendUrl, opts.token, opts.force);
     if (attempt.ok || attempt.code !== 'pdf.not_pdf') return attempt;
   }
 
@@ -339,7 +372,23 @@ export async function readActiveTab(opts: { backendUrl?: string; token?: string 
     });
 
     const raw = results[0]?.result as RawPage | undefined;
+    if (raw?.embeddedPdfUrl && /^(https?|file):/i.test(raw.embeddedPdfUrl)) {
+      const attempt = await readPdfTab(raw.embeddedPdfUrl, tab.title, opts.backendUrl, opts.token, opts.force);
+      if (attempt.ok) {
+        if (tab.url) {
+          attempt.page.url = tab.url;
+          attempt.page.pageUrl = tab.url;
+          attempt.page.currentPage = parsePdfHashPage(tab.url) ?? attempt.page.currentPage;
+        }
+        return attempt;
+      }
+      if (attempt.code !== 'pdf.not_pdf') return attempt;
+    }
+
     if (!raw || !raw.html) {
+      if (tab.url && /^https?:/i.test(tab.url) && (await probePdfUrl(tab.url))) {
+        return readPdfTab(tab.url, tab.title, opts.backendUrl, opts.token, opts.force);
+      }
       return {
         ok: false,
         reason: 'empty',
@@ -350,6 +399,9 @@ export async function readActiveTab(opts: { backendUrl?: string; token?: string 
 
     return { ok: true, page: extract(raw) };
   } catch (err) {
+    if (tab.url && /^https?:/i.test(tab.url) && (await probePdfUrl(tab.url))) {
+      return readPdfTab(tab.url, tab.title, opts.backendUrl, opts.token, opts.force);
+    }
     const message = errMsg(err);
     return { ok: false, reason: classify(message, tab.url), message, url: tab.url };
   }
@@ -513,12 +565,27 @@ export async function readSelectionText(): Promise<string> {
   }
 }
 
-/** PDF tab: fetch bytes → backend extracts text → one page of markdown */
+function parsePdfHashPage(rawUrl?: string): number | undefined {
+  if (!rawUrl) return undefined;
+  try {
+    const hash = new URL(rawUrl).hash;
+    if (!hash) return undefined;
+    const match = /^#(?:.*&)?page=(\d+)/i.exec(hash);
+    if (!match) return undefined;
+    const page = Number(match[1]);
+    return Number.isInteger(page) && page >= 1 && page <= 10_000 ? page : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** PDF tab: fetch bytes → backend extracts text, outline, metadata → one page of markdown */
 async function readPdfTab(
   url: string,
   title: string | undefined,
   backendUrl?: string,
   token?: string,
+  force?: boolean,
 ): Promise<ReadResult> {
   const started = performance.now();
   if (!backendUrl) {
@@ -526,9 +593,9 @@ async function readPdfTab(
   }
 
   try {
-    const out = await readPdfFromTab(url, backendUrl, token);
+    const out = await readPdfFromTab(url, backendUrl, token, { force });
     const site = siteLabel(url, '');
-    // The browser titles a PDF tab with the URL minus its extension, so prefer the file name
+    // The browser titles a PDF tab with the URL minus its extension, so prefer metadata title or file name
     let fileName = '';
     try {
       const last = new URL(url).pathname.split('/').filter(Boolean).pop();
@@ -536,12 +603,15 @@ async function readPdfTab(
     } catch {
       fileName = '';
     }
+    const cleanTabTitle = (title ?? '').replace(/\.pdf$/i, '').trim();
+    const resolvedTitle = out.metadata?.title || fileName || cleanTabTitle || site || 'PDF';
+    const hasText = typeof out.hasText === 'boolean' ? out.hasText : Boolean(out.text?.trim());
     return {
       ok: true,
       page: {
         url,
         pageUrl: url,
-        title: fileName || (title ?? '').replace(/\.pdf$/i, '') || site || 'PDF',
+        title: resolvedTitle,
         site,
         markdown: out.text,
         chars: out.text.length,
@@ -550,6 +620,12 @@ async function readPdfTab(
         tookMs: Math.round(performance.now() - started),
         kind: 'pdf',
         pages: out.pageCount,
+        pdfId: out.pdfId,
+        truncated: out.truncated,
+        hasText,
+        outline: out.outline,
+        pageChars: out.pageChars,
+        currentPage: parsePdfHashPage(url),
       },
     };
   } catch (err) {

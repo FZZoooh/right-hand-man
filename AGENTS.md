@@ -23,7 +23,7 @@ Display name: RightHandMan (renamed from PageAsk). The config dir (`~/.config/ri
 | `pnpm ext:key` | One-time: write `extension-key.json` (public, committed) + `~/.config/righthandman/extension-key.pem`; **changes the extension ID** |
 | `pnpm ext:id` | Print the extension ID derived from `extension-key.json` |
 | `pnpm compile` | `tsc --noEmit` + `scripts/check-syntax.mjs` (syntax check for `server/`, `scripts/` and `src/lib/` `.mjs`, plus UTF-8 BOM + PowerShell parser check for `.ps1`/`.psd1`), **must pass after every change** |
-| `pnpm test:server` | Runs the 47 fixed backend/shared regression scripts via `scripts/run-server-tests.mjs` (180s per script; temp dirs + fake upstream, never touches real config) |
+| `pnpm test:server` | Runs the 48 fixed backend/shared regression scripts via `scripts/run-server-tests.mjs` (180s per script; temp dirs + fake upstream, never touches real config) |
 | `pnpm verify` | `check:i18n` + `compile` + `test:server` + `build`; run this before committing |
 | `pnpm server` | Start the backend in the foreground (`node server/index.mjs`) |
 | `pnpm server:win` | Start the backend through the PowerShell script |
@@ -59,8 +59,8 @@ server/                           backend: index.mjs routing + db / tools / work
                                   errors / upstream / extension-id / settings
 server/i18n/                      backend message dictionaries (zh-CN.mjs + en-US.mjs + en-XA
                                   pseudo-locale) and t()/negotiateLocale()
-server/data/                      runtime artifacts (db, shots/, attachments/, images/, workspaces/,
-                                  logs, run.json) — do not commit
+server/data/                      runtime artifacts (db, shots/, attachments/, images/, pdfs/,
+                                  workspaces/, logs, run.json) — do not commit
 scripts/                          PowerShell launcher/tray + fixed test runner + CDP/smoke scripts +
                                   ext-key/ext-id + i18n/{zh-CN,en-US}/Tray.psd1
 test/                             manual-test fixtures (article.html, *.pdf)
@@ -72,7 +72,7 @@ PLAN.md                           archived early planning (unmaintained, not an 
 
 1. Panel starts → `readActiveTab()`: for ordinary pages it injects `grabPage()` via `scripting.executeScript`, then extracts the main content with Defuddle; PDFs are fetched as bytes by the extension (with cookies) and sent to the backend via `POST /pdf` for parsing; restricted pages such as `edge://` and extension stores immediately report "can't read this page".
 2. User sends → for web pages, if the page snapshot is older than 5 s the extension re-reads the body; it always re-reads the selection and viewport and captures the visible area → `POST /chat` (SSE stream).
-3. The backend **does not stuff the page body into the system prompt**: the prompt stays static, and page metadata/selection travel as a per-turn `developer` message stored in the user row; the model reads the body on demand through tools: `read_page`, `read_file`, `screenshot`, `view_image`, `web_search`, `fetch_url`, plus the per-conversation workspace family (`list_files`, `copy_attachment`, `read_workspace_file`, `write_file`, `edit_file`, `copy_file` — see `server/workspace.mjs`). Generated workspace files referenced by `<artifact>` tags render inline via `ArtifactCard` with preview (Markdown/HTML/code/CSV-TSV table), quote, and download actions.
+3. The backend **does not stuff the page body into the system prompt**: the prompt stays static, and page metadata/selection travel as a per-turn `developer` message stored in the user row; the model reads the body on demand through tools: `read_page`, `read_file`, `screenshot`, `render_pdf_page`, `view_image`, `web_search`, `fetch_url`, plus the per-conversation workspace family (`list_files`, `copy_attachment`, `read_workspace_file`, `write_file`, `edit_file`, `copy_file` — see `server/workspace.mjs`). Generated workspace files referenced by `<artifact>` tags render inline via `ArtifactCard` with preview (Markdown/HTML/code/CSV-TSV table), quote, and download actions.
    Inline base64 images are rewritten before storage/reading: `server/images.mjs` replaces every inline `data:image/…;base64,…` (Markdown image or HTML `img` src) with `base64_encoded_image://<sha256(base64)[0..32]>`, moves the bytes to `data/images/<hash>`, and `view_image` resolves a reference — or a local path / `file:` URL, or a public `http(s)` URL — into an `input_image`; URL-referenced images are left untouched. The page body is filtered once at `/chat` ingest, before `buildPageContext()` computes selection offsets, so `read_page` offsets always match the prompt; attachments, `fetch_url` and `web_search` are filtered where they are read. `src/lib/image-ref.mjs` is a display-only twin of the filter for the page reader/copy button and must stay byte-identical (`scripts/test-image-ref.mjs` compares both); the page bar's char/token counts follow that filtered text.
 4. The tool loop has no step limit, but a single tool times out at 60 s and 3 consecutive failures trip a breaker on the remaining tools; the user can stop at any time via "Stop" (`AbortController`); each assistant segment and tool result is persisted in one `addTurn()` transaction at the end of the round.
 5. SSE events: `meta`, `reasoning`, `content`, `replace`, `usage`, `tool`, `done`, `error`, `title`. `replace` carries the authoritative final text when streamed deltas differ from the final output; the client must replace the current segment, never append it. `streamChat()` in `src/lib/chat.ts` reads `res.body` and parses the stream by hand; `chat-stream.ts` reduces events into message updates. The panel groups each think/tool segment and the answer that follows into one phase.
@@ -154,7 +154,7 @@ Both the side panel (`src/entrypoints/sidepanel/`, `src/components/`) and the ba
 
 ## 8. Verification
 
-Run `pnpm verify` before committing (localization guard + types + syntax/BOM check of `.mjs` and PowerShell files + 47 backend/shared regressions + build); CI runs the same command. There are no DOM unit tests for the panel, so UI is covered by type checking + manual testing:
+Run `pnpm verify` before committing (localization guard + types + syntax/BOM check of `.mjs` and PowerShell files + 48 backend/shared regressions + build); CI runs the same command. There are no DOM unit tests for the panel, so UI is covered by type checking + manual testing:
 
 1. `pnpm verify` passes; for front-end-only changes, at least `pnpm check:i18n` + `pnpm compile` + `pnpm build`.
    Under the agent's Windows sandbox, `pnpm verify` can stop at `test-edge-profile.mjs` or `test-i18n-guard.mjs` with `EPERM` / `neither pwsh nor powershell is available`: `spawnSync` pipes are blocked there, not the assertions. Run the remaining scripts individually plus `pnpm build`, and re-run the two blocked checks by hand (`pwsh -File scripts/edge-test.ps1 -ValidateOnly` for `-ProfileName ci`, `..`, and the default; `node ../scripts/check-i18n.mjs` from `docs/`).

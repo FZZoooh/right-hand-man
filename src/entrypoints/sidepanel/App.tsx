@@ -49,6 +49,7 @@ import {
   isConfigured,
   loadSettings,
   normalizeUrl,
+  sameDocumentUrl,
   type Settings,
 } from '@/lib/settings';
 import { applyTheme, cacheThemePreference, resolveTheme } from '@/lib/theme';
@@ -295,6 +296,10 @@ export default function App() {
   const currentPageRef = useRef<ExtractedPage | null>(null);
   /** After "New chat", keep the same page from auto-resuming its latest conversation again */
   const suppressedResumeUrl = useRef<string | null>(null);
+  /** Deduplicate pending PDF context-menu selections across storage listener and pageState effect */
+  const lastSelectionIdRef = useRef<string | null>(null);
+  /** Active PDF selection from context menu; held in a ref so send() reads it synchronously */
+  const pdfSelectionRef = useRef('');
 
   const fillEditor = useCallback((text: string) => {
     const el = editorRef.current;
@@ -356,13 +361,17 @@ export default function App() {
 
   /* ---------------- Page loading ---------------- */
 
-  const load = useCallback(async (preservePage = false) => {
+  const load = useCallback(async (preservePage = false, force = false) => {
     const mine = ++seq.current;
     if (!preservePage) {
       currentPageRef.current = null;
       setPageState({ kind: 'loading' });
     }
-    const result = await readActiveTab({ backendUrl: backendRef.current, token: tokenRef.current });
+    const result = await readActiveTab({
+      backendUrl: backendRef.current,
+      token: tokenRef.current,
+      force,
+    });
     if (mine !== seq.current) return; // a newer read started; drop this result
     if (result.ok) {
       pageLoadedAtRef.current = Date.now();
@@ -434,11 +443,17 @@ export default function App() {
 
   /* ---------------- Page selection hint ---------------- */
 
+  const clearPdfSelection = useCallback(() => {
+    pdfSelectionRef.current = '';
+    setSelectionHint('');
+  }, []);
+
   // There is no selection event to subscribe to (no persistent content script), so poll plain text lightly;
   // users mostly select on the page then click back into the panel, so refresh once on focus as well.
   // Skip PDFs: the embedded viewer exposes no DOM, so injection would just fail every second.
   useEffect(() => {
     if (pageState.kind !== 'ready' || pageState.page.kind === 'pdf' || !configured) {
+      pdfSelectionRef.current = '';
       setSelectionHint('');
       return;
     }
@@ -779,6 +794,69 @@ export default function App() {
     requestAnimationFrame(() => insertQuoteChip(text));
   };
 
+  // Receive context-menu text selections from PDF tabs (which cannot be scripted for DOM selection).
+  const applyPendingPdfSelection = useCallback(
+    (pending: { id?: string; text?: string; url?: string; ts?: number } | null | undefined) => {
+      if (!configured) return false;
+      const text = typeof pending?.text === 'string' ? pending.text.trim() : '';
+      if (!text) return false;
+      const dedupeId = pending?.id ?? `${pending?.ts ?? ''}:${text}`;
+      if (lastSelectionIdRef.current === dedupeId) return false;
+      if (typeof pending?.ts === 'number' && Date.now() - pending.ts >= 15_000) return false;
+      const cur = currentPageRef.current;
+      if (!cur || cur.kind !== 'pdf') return false;
+      // Ignore internal viewer frame URLs (e.g. chrome-extension://); only enforce sameDocumentUrl for http(s)/file URLs.
+      if (pending?.url && /^((https?|file):)/i.test(pending.url) && !sameDocumentUrl(pending.url, cur.url)) {
+        return false;
+      }
+      lastSelectionIdRef.current = dedupeId;
+      pdfSelectionRef.current = text;
+      setSelectionHint(text);
+      setActiveTab('chat');
+      setShowPageText(false);
+      requestAnimationFrame(() => editorRef.current?.focus());
+      return true;
+    },
+    [configured],
+  );
+
+  useEffect(() => {
+    const onChanged = (changes: Record<string, { newValue?: unknown }>, area: string) => {
+      if (area !== 'session' || !changes['pageask.pendingSelection']) return;
+      const next = changes['pageask.pendingSelection'].newValue as
+        | { id?: string; text?: string; url?: string; ts?: number }
+        | undefined;
+      if (!next) return;
+      if (applyPendingPdfSelection(next)) {
+        void browser.storage.session.remove('pageask.pendingSelection').catch(() => {});
+      } else {
+        const cur = currentPageRef.current;
+        if (cur && cur.kind !== 'pdf' && next.url && sameDocumentUrl(next.url, cur.url)) {
+          void browser.storage.session.remove('pageask.pendingSelection').catch(() => {});
+        }
+      }
+    };
+    browser.storage.onChanged.addListener(onChanged);
+    return () => browser.storage.onChanged.removeListener(onChanged);
+  }, [applyPendingPdfSelection]);
+
+  useEffect(() => {
+    if (pageState.kind !== 'ready' || pageState.page.kind !== 'pdf' || !configured) return;
+    void browser.storage.session
+      .get('pageask.pendingSelection')
+      .then((stored) => {
+        const pending = stored['pageask.pendingSelection'] as
+          | { id?: string; text?: string; url?: string; ts?: number }
+          | undefined;
+        if (!pending) return;
+        const expired = typeof pending.ts === 'number' && Date.now() - pending.ts >= 15_000;
+        if (applyPendingPdfSelection(pending) || expired) {
+          void browser.storage.session.remove('pageask.pendingSelection').catch(() => {});
+        }
+      })
+      .catch(() => {});
+  }, [pageState.kind, page?.kind, page?.pageUrl, configured, applyPendingPdfSelection]);
+
   /* ---------------- Sending ---------------- */
 
   const canSend =
@@ -815,6 +893,11 @@ export default function App() {
         saveNewChatUrl(null);
       }
       const files = editingQuestion ? (opts?.attachments ?? []) : fresh ? composerFiles.take() : [];
+      const pdfSelection = fresh && page.kind === 'pdf' ? pdfSelectionRef.current : '';
+      if (fresh && pdfSelection) {
+        pdfSelectionRef.current = '';
+        setSelectionHint('');
+      }
       if (fresh) {
         requestComposerExpanded(false);
         setInput('');
@@ -929,10 +1012,10 @@ export default function App() {
         // The viewport is re-read here because the page snapshot dates from panel load and goes stale on scroll.
         const [shot, sel, vp] = await Promise.all([
           captureScreenshot(snapshot.url),
-          readSelection(snapshot.url),
+          snapshot.kind === 'pdf' ? Promise.resolve(null) : readSelection(snapshot.url),
           snapshot.kind === 'pdf' ? Promise.resolve(null) : readViewport(snapshot.url),
         ]);
-        const selected = (sel?.text || snapshot.selection || '').trim();
+        const selected = (sel?.text || pdfSelection || snapshot.selection || '').trim();
         if (runSeqRef.current !== runId || controller.signal.aborted) return;
         if (localUserId) {
           setMessages((prev) => prev.map((m) => m.id === localUserId ? { ...m, selection: selected } : m));
@@ -949,6 +1032,11 @@ export default function App() {
             viewport: vp ?? snapshot.viewport,
             kind: snapshot.kind ?? 'web',
             pages: snapshot.pages,
+            pdfId: snapshot.pdfId,
+            truncated: snapshot.truncated,
+            hasText: snapshot.hasText,
+            hasOutline: Boolean(snapshot.outline?.length),
+            currentPage: snapshot.currentPage,
             selection: selected,
             selectionContext: sel,
           },
@@ -1612,7 +1700,7 @@ export default function App() {
           <button
             type="button"
             className="ghost hd-btn"
-            onClick={() => void load()}
+            onClick={() => void load(false, true)}
             disabled={pageState.kind === 'loading'}
             title={t('header.reload')}
             aria-label={t('header.reload')}
@@ -1637,6 +1725,8 @@ export default function App() {
               page={pageState.page}
               open={showPageText}
               copied={copied}
+              backendUrl={settings?.backendUrl}
+              token={settings?.token}
               mathClickAction={settings?.mathClickAction}
               showToast={showToast}
               onToggle={() => {
@@ -2043,6 +2133,7 @@ export default function App() {
         onPreview={setPreview}
         onSend={() => void send()}
         onExplainSelection={() => void send(t('composer.selection.explainPrompt'))}
+        onClearSelection={page?.kind === 'pdf' ? clearPdfSelection : undefined}
         onStop={stop}
       />
         </div>

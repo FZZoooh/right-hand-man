@@ -222,7 +222,11 @@ export async function recoverPendingQuestion(settings: Settings, id: string): Pr
 export interface ChatRequest {
   settings: Settings;
   conversationId?: string | null;
-  page: Pick<ExtractedPage, 'url' | 'pageUrl' | 'title' | 'markdown' | 'viewport' | 'kind' | 'pages' | 'selection'> & {
+  page: Pick<
+    ExtractedPage,
+    'url' | 'pageUrl' | 'title' | 'markdown' | 'viewport' | 'kind' | 'pages' | 'selection' | 'pdfId' | 'truncated' | 'hasText' | 'currentPage'
+  > & {
+    hasOutline?: boolean;
     /** Selected text + the paragraph it sits in (lets the model judge tone and what "it" refers to) */
     selectionContext?: SelectionInfo | null;
   };
@@ -259,6 +263,11 @@ export async function* streamChat(req: ChatRequest): AsyncGenerator<ChatEvent> {
           viewport: req.page.viewport,
           kind: req.page.kind ?? 'web',
           pages: req.page.pages,
+          pdfId: req.page.pdfId,
+          truncated: req.page.truncated,
+          hasText: req.page.hasText,
+          hasOutline: req.page.hasOutline,
+          currentPage: req.page.currentPage,
           selection: req.page.selection ?? '',
           selectionContext: req.page.selectionContext ?? null,
           screenshot: req.screenshot?.dataUrl,

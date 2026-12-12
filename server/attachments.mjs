@@ -9,6 +9,7 @@ import { extractPdfText, MAX_CHARS, PdfError } from './pdf.mjs';
 import { decodeText } from './text.mjs';
 
 export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
+export const MAX_PDF_ATTACHMENT_BYTES = 45 * 1024 * 1024;
 export const MAX_ATTACHMENTS_PER_MESSAGE = 10;
 
 export class AttachmentError extends Error {
@@ -66,8 +67,10 @@ function textExt(name) {
  */
 export async function ingestAttachment({ bytes, name, signal }) {
   if (!bytes.length) throw new AttachmentError('attachment.no_text');
-  if (bytes.length > MAX_ATTACHMENT_BYTES) {
-    throw new AttachmentError('attachment.too_large', { limitMb: MAX_ATTACHMENT_BYTES / 1024 / 1024 });
+  const isPdfBytes = bytes.subarray(0, 5).toString('ascii') === '%PDF-';
+  const maxBytes = isPdfBytes ? MAX_PDF_ATTACHMENT_BYTES : MAX_ATTACHMENT_BYTES;
+  if (bytes.length > maxBytes) {
+    throw new AttachmentError('attachment.too_large', { limitMb: maxBytes / 1024 / 1024 });
   }
 
   let kind = 'document';
@@ -83,7 +86,7 @@ export async function ingestAttachment({ bytes, name, signal }) {
     kind = 'image';
     format = 'image';
     ({ mime, ext } = image);
-  } else if (bytes.subarray(0, 5).toString('ascii') === '%PDF-') {
+  } else if (isPdfBytes) {
     format = 'pdf';
     mime = 'application/pdf';
     ext = 'pdf';
@@ -95,6 +98,7 @@ export async function ingestAttachment({ bytes, name, signal }) {
       truncated = out.truncated;
     } catch (err) {
       if (err instanceof PdfError && err.code === 'cancelled') throw err;
+      if (err instanceof PdfError && err.code === 'pdf_encrypted') throw new AttachmentError('pdf.encrypted');
       throw new AttachmentError('attachment.unreadable', undefined, err?.message ?? String(err));
     }
   } else if (bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04) {
@@ -119,8 +123,11 @@ export async function ingestAttachment({ bytes, name, signal }) {
   }
 
   if (kind === 'document') {
-    text = text.replace(/\r\n?/g, '\n');
-    if (!text.trim()) throw new AttachmentError('attachment.no_text');
+    text = (text ?? '').replace(/\r\n?/g, '\n');
+    // Scanned PDFs with no text layer are still accepted so the user can inspect pages visually.
+    if (!text.trim() && !(format === 'pdf' && (pages ?? 0) >= 1)) {
+      throw new AttachmentError('attachment.no_text');
+    }
     if (text.length > MAX_CHARS) {
       text = text.slice(0, MAX_CHARS);
       truncated = true;

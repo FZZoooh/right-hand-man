@@ -51,11 +51,16 @@ function AttachmentCard({ item, settings, onRemove, onPreview }: CardProps) {
   const url = isImage && !broken ? (item.previewUrl ?? loaded) : null;
   const uploading = item.status === 'uploading';
   const size = item.attachment?.size;
+  const pages = item.attachment?.pages;
+  const typePart =
+    item.format === 'pdf' && pages
+      ? `${attachmentTypeLabel(item.format)}, ${t('attachment.pdfPages', { pages })}`
+      : attachmentTypeLabel(item.format);
   const sub = uploading
     ? t('attachment.uploading')
     : size != null
-      ? `${attachmentTypeLabel(item.format)}, ${formatSize(size)}`
-      : attachmentTypeLabel(item.format);
+      ? `${typePart}, ${formatSize(size)}`
+      : typePart;
 
   const thumb = url ? (
     <img src={url} alt="" draggable={false} onError={() => setBroken(true)} />

@@ -4,7 +4,18 @@ import { fileURLToPath } from 'node:url';
 import { IMAGE_REF_SCHEME, MAX_IMAGE_BYTES, replaceInlineImages, sniffImageMime, storedImageBytes } from './images.mjs';
 import { assertPublicHttpUrl, fetchPublic, readBodyCapped } from './net.mjs';
 import { proxyFetch } from './proxy.mjs';
-import { extractPdfText } from './pdf.mjs';
+import { PdfError } from './pdf.mjs';
+import {
+  getCachedPdfExtract,
+  getPdfOutline,
+  getPdfPageImages,
+  getPdfPageRange,
+  ingestPdfBytes,
+  lookupUrlPdfId,
+  MAX_PDF_BYTES,
+  readStoredPdfBytes,
+  renderCachedPdfPage,
+} from './pdf-store.mjs';
 import { decodeText, findParagraphs } from './text.mjs';
 import { withV1 } from './upstream.mjs';
 import { suggestName, WorkspaceError } from './workspace.mjs';
@@ -22,17 +33,19 @@ export const TOOL_SPECS = [
       description:
         'Reads markdown content from the active browser tab. ' +
         'Supports offset/limit pagination for long documents, and keyword search via query. ' +
-        'Set scope="viewport" to read only the currently visible screen area. ' +
-        'Note: PDF documents lack DOM structure and do not support viewport reads. ' +
-        'For PDFs, use screenshot for visual inspection, or query/offset for text extraction.',
+        'Set scope="viewport" to read only the currently visible screen area (web pages only). ' +
+        'Set scope="outline" for document headings (web) or metadata, table of contents, and per-page sizes (PDF). ' +
+        'For PDFs, pass page_start/page_end (1-based) to read specific pages, or use render_pdf_page for visual inspection.',
       parameters: {
         type: 'object',
         properties: {
           scope: {
             type: 'string',
-            enum: ['page', 'viewport'],
-            description: 'Optional. "page" for entire document (default); "viewport" for currently visible area.',
+            enum: ['page', 'viewport', 'outline'],
+            description: 'Optional. "page" for full text (default); "viewport" for visible area (web only); "outline" for headings/TOC.',
           },
+          page_start: { type: 'integer', description: 'Optional (PDF only). 1-based starting page number.' },
+          page_end: { type: 'integer', description: 'Optional (PDF only). 1-based ending page number (inclusive, max 20 pages).' },
           query: {
             type: 'string',
             description: 'Optional. Keyword filter; returns only matching paragraphs.',
@@ -50,11 +63,19 @@ export const TOOL_SPECS = [
       description:
         'Reads the extracted text of a document the user attached to this conversation (PDF, Word, Excel, ' +
         'PowerPoint or plain text). Identify it by the file_id from its <attachment> tag. ' +
-        'Supports offset/limit pagination and keyword search via query. Images are already in the user message.',
+        'Supports offset/limit pagination, keyword search via query, plus scope="outline" and page_start/page_end for PDFs. ' +
+        'Images are already in the user message.',
       parameters: {
         type: 'object',
         properties: {
           file_id: { type: 'string', description: 'The file_id attribute of the <attachment> tag.' },
+          scope: {
+            type: 'string',
+            enum: ['content', 'outline'],
+            description: 'Optional (PDF only). "outline" returns metadata, TOC, and per-page character counts.',
+          },
+          page_start: { type: 'integer', description: 'Optional (PDF only). 1-based starting page number.' },
+          page_end: { type: 'integer', description: 'Optional (PDF only). 1-based ending page number (inclusive, max 20 pages).' },
           query: {
             type: 'string',
             description: 'Optional. Keyword filter; returns only matching paragraphs.',
@@ -193,6 +214,31 @@ export const TOOL_SPECS = [
   {
     type: 'function',
     function: {
+      name: 'render_pdf_page',
+      description:
+        'Renders a specific 1-based page of a PDF (active PDF tab, attached PDF via file_id, or PDF link via url) ' +
+        'as an image. Use it to inspect figures, charts, math formulas, complex tables, or scanned pages.',
+      parameters: {
+        type: 'object',
+        properties: {
+          page: { type: 'integer', description: '1-based page number to render.' },
+          source: {
+            type: 'string',
+            enum: ['page', 'attachment', 'url'],
+            description: 'Optional PDF source. Inferred automatically when file_id or url is provided.',
+          },
+          file_id: { type: 'string', description: 'Attachment file_id when rendering an attached PDF.' },
+          url: { type: 'string', description: 'Public HTTP/HTTPS URL when rendering a PDF URL.' },
+          scale: { type: 'number', description: 'Optional render scale between 0.75 and 2.5 (default: 1.5).' },
+        },
+        required: ['page'],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'view_image',
       description:
         'Opens one image and shows it to you. Extracted text replaces inline base64 images with a ' +
@@ -237,11 +283,23 @@ export const TOOL_SPECS = [
     type: 'function',
     function: {
       name: 'fetch_url',
-      description: 'Fetches and parses a web page or PDF document by URL, returning Markdown text.',
+      description:
+        'Fetches and parses a web page or PDF document by URL, returning Markdown text. ' +
+        'For PDF URLs, also supports scope="outline", page_start/page_end, query, and offset/limit.',
       parameters: {
         type: 'object',
         properties: {
           url: { type: 'string', description: 'Target HTTP/HTTPS URL.' },
+          scope: {
+            type: 'string',
+            enum: ['content', 'outline'],
+            description: 'Optional (PDF only). "outline" returns metadata, TOC, and per-page character counts.',
+          },
+          page_start: { type: 'integer', description: 'Optional (PDF only). 1-based starting page number.' },
+          page_end: { type: 'integer', description: 'Optional (PDF only). 1-based ending page number (inclusive, max 20 pages).' },
+          query: { type: 'string', description: 'Optional (PDF only). Keyword filter returning matching paragraphs.' },
+          offset: { type: 'integer', description: 'Optional (PDF only). Zero-based character offset (default: 0).' },
+          limit: { type: 'integer', description: 'Optional (PDF only). Maximum characters to read (default: 4000, max: 8000).' },
         },
         required: ['url'],
       },
@@ -282,6 +340,8 @@ export async function runTool(name, args, ctx) {
       return fetchUrl(args, ctx);
     case 'screenshot':
       return screenshot(args, ctx);
+    case 'render_pdf_page':
+      return renderPdfPageTool(args, ctx);
     case 'view_image':
       return viewImage(args, ctx);
     default:
@@ -509,15 +569,404 @@ function readLocalImageBytes(raw) {
   }
 }
 
+/* ---------------- PDF helpers ---------------- */
+
+const MAX_PDF_PAGE_SPAN = 20;
+const PDF_BATCH_SCAN = 20;
+
+function parseMarkdownPages(body, knownTotal) {
+  const pagesMap = new Map();
+  const re = /^### Page (\d+)\s*$/gm;
+  const markers = [];
+  for (const m of body.matchAll(re)) {
+    markers.push({ n: Number(m[1]), index: m.index ?? 0, headerLen: m[0].length });
+  }
+  if (!markers.length) {
+    if (body.trim()) pagesMap.set(1, body.trim());
+    return { pagesMap, pageCount: knownTotal || (body.trim() ? 1 : 0) };
+  }
+  let maxPage = knownTotal || 0;
+  for (let i = 0; i < markers.length; i++) {
+    const cur = markers[i];
+    const next = markers[i + 1];
+    const text = body.slice(cur.index + cur.headerLen, next ? next.index : body.length).trim();
+    pagesMap.set(cur.n, text);
+    if (cur.n > maxPage) maxPage = cur.n;
+  }
+  return { pagesMap, pageCount: maxPage };
+}
+
+function formatOutlineText({ pageCount, metadata, outline, pageChars, truncated, pagesMap, renderHint }) {
+  const lines = [`Total pages: ${pageCount || '?'}`];
+  if (truncated) {
+    lines.push('Initial extract was truncated; remaining pages can be read with page_start/page_end or searched with query.');
+  }
+
+  if (metadata && typeof metadata === 'object') {
+    const metaLines = [];
+    if (metadata.title) metaLines.push(`Title: ${metadata.title}`);
+    if (metadata.author) metaLines.push(`Author: ${metadata.author}`);
+    if (metadata.subject) metaLines.push(`Subject: ${metadata.subject}`);
+    if (metadata.creator) metaLines.push(`Creator: ${metadata.creator}`);
+    if (metadata.creationDate) metaLines.push(`Created: ${metadata.creationDate}`);
+    if (metaLines.length) lines.push('', 'Metadata:', ...metaLines);
+  }
+
+  if (Array.isArray(outline) && outline.length) {
+    lines.push('', `Outline (${outline.length} entries):`);
+    for (const item of outline.slice(0, 120)) {
+      const indent = '  '.repeat(Math.max(0, (item.level || 1) - 1));
+      const pg = item.page != null ? ` (p. ${item.page})` : '';
+      lines.push(`${indent}- ${item.title}${pg}`);
+    }
+    if (outline.length > 120) lines.push(`... (${outline.length - 120} more outline entries)`);
+  } else {
+    lines.push('', 'Outline: none embedded.');
+  }
+
+  // Summarize per-page char counts so the model spots scanned (0-char) or dense pages quickly.
+  const counts = [];
+  if (Array.isArray(pageChars) && pageChars.length) {
+    for (let i = 0; i < pageChars.length; i++) counts.push({ n: i + 1, chars: pageChars[i] });
+  } else if (pagesMap?.size) {
+    for (const [n, text] of [...pagesMap.entries()].sort((a, b) => a[0] - b[0])) {
+      counts.push({ n, chars: text.length });
+    }
+  }
+
+  if (counts.length) {
+    const emptyPages = counts.filter((c) => c.chars === 0).map((c) => c.n);
+    if (counts.length <= 40) {
+      const summary = counts
+        .map((c) => (c.chars === 0 ? `p.${c.n}: 0 chars (no text layer)` : `p.${c.n}: ${c.chars} chars`))
+        .join(', ');
+      lines.push('', `Per-page text: ${summary}`);
+    } else {
+      lines.push(
+        '',
+        `Extracted text summary: ${counts.length} of ${pageCount} pages pre-indexed.`,
+      );
+      if (emptyPages.length) {
+        lines.push(`Pages with no text layer (${emptyPages.length}): ${emptyPages.slice(0, 30).join(', ')}${emptyPages.length > 30 ? '…' : ''}`);
+      }
+    }
+    if (emptyPages.length === counts.length && renderHint) {
+      lines.push('', renderHint);
+    }
+  } else if (pageCount > 0 && renderHint) {
+    lines.push('', `No extractable text layer found. ${renderHint}`);
+  }
+
+  return lines.join('\n');
+}
+
+function formatWebOutline(body) {
+  const headings = [];
+  for (const m of body.matchAll(/^(#{1,6})\s+(.+?)\s*$/gm)) {
+    headings.push(`${'  '.repeat(m[1].length - 1)}- ${m[2]}`);
+    if (headings.length >= 80) break;
+  }
+  if (!headings.length) return `No section headings found (${body.length} chars).`;
+  return `Page outline (${headings.length} headings):\n\n${headings.join('\n')}`;
+}
+
+async function readPdfOutlineResult({ source, body, knownTotal, label, detail, envelope, renderHint, signal }) {
+  let info = null;
+  if (source) {
+    try {
+      info = await getPdfOutline(source, { signal });
+    } catch (err) {
+      if (signal?.aborted || err?.code === 'cancelled') throw err;
+    }
+  }
+  const parsed = parseMarkdownPages(body, knownTotal || info?.pageCount || 0);
+  const text = formatOutlineText({
+    pageCount: info?.pageCount || parsed.pageCount || knownTotal || 0,
+    metadata: info?.metadata ?? {},
+    outline: info?.outline ?? [],
+    pageChars: info?.pageChars ?? null,
+    truncated: info?.truncated ?? false,
+    pagesMap: parsed.pagesMap,
+    renderHint,
+  });
+  return { text: envelope(text), label, detail };
+}
+
+function hasExplicitPageRange(args) {
+  return Number.isFinite(args?.page_start) || Number.isFinite(args?.page_end);
+}
+
+async function readPdfPageRangeResult({
+  args,
+  source,
+  body,
+  knownTotal,
+  label,
+  envelope,
+  renderTargetHint,
+  signal,
+}) {
+  const rawStart = Number.isFinite(args?.page_start) ? Math.trunc(args.page_start) : Math.trunc(args.page_end);
+  const rawEnd = Number.isFinite(args?.page_end) ? Math.trunc(args.page_end) : rawStart;
+  if (rawStart < 1 || rawEnd < rawStart) {
+    return {
+      text: envelope('Invalid page range: page_start and page_end must be positive integers with page_end >= page_start.'),
+      label,
+      detail: 'Invalid page range',
+      failed: true,
+    };
+  }
+  const clamped = rawEnd - rawStart + 1 > MAX_PDF_PAGE_SPAN;
+  const start = rawStart;
+  const end = clamped ? start + MAX_PDF_PAGE_SPAN - 1 : rawEnd;
+
+  let pageCount = knownTotal || 0;
+  let pages = [];
+
+  if (source) {
+    try {
+      const range = await getPdfPageRange(source, start, end, { signal });
+      if (range) {
+        pageCount = range.pageCount;
+        pages = range.pages;
+      }
+    } catch (err) {
+      if (signal?.aborted || err?.code === 'cancelled') throw err;
+    }
+  }
+
+  if (!pages.length) {
+    const parsed = parseMarkdownPages(body, pageCount);
+    pageCount = pageCount || parsed.pageCount;
+    if (start <= pageCount) {
+      const limitEnd = Math.min(end, pageCount);
+      for (let n = start; n <= limitEnd; n++) {
+        const text = parsed.pagesMap.get(n) ?? '';
+        pages.push({ n, text, chars: text.length });
+      }
+    }
+  }
+
+  if (pageCount > 0 && start > pageCount) {
+    return {
+      text: envelope(`Requested page ${start} exceeds document length (${pageCount} pages total).`),
+      label,
+      detail: `Page ${start} / ${pageCount}`,
+    };
+  }
+
+  const effectiveEnd = pages.at(-1)?.n ?? Math.min(end, pageCount || end);
+  const sections = [];
+  for (const p of pages) {
+    let pageBody = p.text.trim()
+      ? replaceInlineImages(p.text)
+      : `[No extractable text on page ${p.n}; call render_pdf_page(${renderTargetHint ? `${renderTargetHint}, ` : ''}page=${p.n}) to inspect visually.]`;
+    if (source && pages.length <= 5) {
+      try {
+        const imgs = await getPdfPageImages(source, p.n, { signal });
+        if (imgs.length) {
+          const refs = imgs.map((im, idx) => `![image ${idx + 1} (${im.width}x${im.height})](${im.ref})`).join(', ');
+          pageBody += `\n\n[Embedded images on page ${p.n}: ${refs}]`;
+        }
+      } catch (err) {
+        if (signal?.aborted || err?.code === 'cancelled') throw err;
+      }
+    }
+    sections.push(`### Page ${p.n}\n\n${pageBody}`);
+  }
+
+  const combined = sections.join('\n\n');
+  const query = typeof args?.query === 'string' ? args.query.trim() : '';
+  const suffix = pageCount ? `, ${pageCount} pages total` : '';
+  const detail = start === effectiveEnd ? `Page ${start}` : `Pages ${start}–${effectiveEnd}`;
+
+  if (query || Number.isFinite(args?.offset) || Number.isFinite(args?.limit)) {
+    const out = readBody(args, {
+      body: combined,
+      noun: 'PDF',
+      suffix,
+      label,
+      envelope,
+      trackPages: true,
+    });
+    return { ...out, detail: `${detail}: ${out.detail}` };
+  }
+
+  let header = `(PDF pages ${start}–${effectiveEnd} of ${pageCount || '?'} pages)`;
+  if (clamped) header += `\n[Range clamped to ${MAX_PDF_PAGE_SPAN} pages max per call.]`;
+  return {
+    text: envelope(`${header}\n\n${combined}`),
+    label,
+    detail: pageCount ? `${detail} / ${pageCount}` : detail,
+  };
+}
+
+async function searchPdfWithLazyTail({
+  args,
+  source,
+  body,
+  suffix,
+  label,
+  envelope,
+  truncated,
+  signal,
+}) {
+  const query = typeof args?.query === 'string' ? args.query.trim() : '';
+  const hits = findParagraphs(body, query, 12, { trackPages: true });
+
+  if (truncated && source && hits.length < 12) {
+    let info = null;
+    try {
+      info = await getPdfOutline(source, { signal });
+    } catch (err) {
+      if (signal?.aborted || err?.code === 'cancelled') throw err;
+    }
+    const totalPages = info?.pageCount ?? 0;
+    const parsed = parseMarkdownPages(body, 0);
+    const alreadyMax = Math.max(info?.pageChars?.length ?? 0, ...parsed.pagesMap.keys(), 0);
+    for (let batchStart = alreadyMax + 1; batchStart <= totalPages && hits.length < 12; batchStart += PDF_BATCH_SCAN) {
+      throwIfCancelled(signal);
+      const batchEnd = Math.min(totalPages, batchStart + PDF_BATCH_SCAN - 1);
+      const range = await getPdfPageRange(source, batchStart, batchEnd, { signal });
+      if (!range?.pages.length) break;
+      const chunk = range.pages.map((p) => `### Page ${p.n}\n\n${replaceInlineImages(p.text)}`).join('\n\n');
+      const more = findParagraphs(chunk, query, 12 - hits.length, { trackPages: true });
+      hits.push(...more);
+    }
+  }
+
+  return formatQueryHits({ args, hits, query, total: body.length, noun: 'PDF', suffix, label, envelope });
+}
+
+function throwIfCancelled(signal) {
+  if (signal?.aborted) throw new PdfError('cancelled', 'PDF parsing cancelled');
+}
+
+/* ---------------- render_pdf_page ---------------- */
+
+const RENDER_PDF_LABEL = 'Render PDF Page';
+
+async function renderPdfPageTool(args, { page, attachments, signal }) {
+  const pageNum = Number.isFinite(args?.page) ? Math.trunc(args.page) : 1;
+  const scale = Number.isFinite(args?.scale) ? Number(args.scale) : 1.5;
+  const refuse = (text, detail = 'Render failed') => ({
+    text: untrusted('source="pdf_render"', text),
+    label: RENDER_PDF_LABEL,
+    detail,
+    failed: true,
+  });
+
+  if (pageNum < 1) {
+    return refuse('page must be a positive 1-based integer.', 'Invalid page');
+  }
+
+  const fileId = typeof args?.file_id === 'string' ? args.file_id.trim() : '';
+  const rawUrl = typeof args?.url === 'string' ? args.url.trim() : '';
+  const requestedSource = args?.source;
+
+  let source;
+  let attrs;
+
+  if (fileId || requestedSource === 'attachment') {
+    const file = fileId && attachments ? attachments.get(fileId) : null;
+    if (!file) {
+      const list = attachments ? attachments.list() : [];
+      const lines = list.map((a) => `- ${a.id}: ${a.name} (${FILE_FORMAT_LABELS[a.format] ?? a.format})`);
+      return refuse(
+        lines.length
+          ? `No attachment with file_id "${fileId}" in this conversation. Available attachments:\n${lines.join('\n')}`
+          : 'This conversation has no attachments.',
+        fileId ? `Unknown file: ${fileId}` : 'Missing file_id',
+      );
+    }
+    if (file.format !== 'pdf') {
+      return refuse(`Attachment "${file.name}" is ${FILE_FORMAT_LABELS[file.format] ?? file.format}, not a PDF.`, file.name);
+    }
+    let bytes;
+    try {
+      bytes = new Uint8Array(attachments.readBytes(file));
+    } catch (err) {
+      logError('render_pdf_read_attachment', err, { fileId: file.id });
+      return refuse('This PDF attachment is missing on disk.', file.name);
+    }
+    source = { bytes, cacheKey: `att:${file.id}` };
+    attrs = `source="pdf_render" file_id="${escapeAttr(file.id)}" name="${escapeAttr(file.name)}" page="${pageNum}"`;
+  } else if (rawUrl || requestedSource === 'url') {
+    if (!/^https?:\/\//i.test(rawUrl)) {
+      return refuse('A valid public http(s) url is required when source="url".', 'Invalid url');
+    }
+    try {
+      await assertPublicHttpUrl(rawUrl);
+    } catch (err) {
+      return refuse(`URL not allowed: ${err?.message ?? err}`, 'Blocked url');
+    }
+    const cachedId = lookupUrlPdfId(rawUrl);
+    if (cachedId && readStoredPdfBytes(cachedId)) {
+      source = { pdfId: cachedId };
+    } else {
+      const fetched = await fetchPdf(rawUrl, signal);
+      if (fetched.notPdf) {
+        return refuse('Target URL did not return a valid PDF document.', 'Not a PDF');
+      }
+      source = { pdfId: fetched.pdfId };
+    }
+    attrs = `source="pdf_render" url="${escapeAttr(rawUrl)}" page="${pageNum}"`;
+  } else {
+    if (page?.kind !== 'pdf') {
+      return refuse(
+        'The active tab is not a PDF. Pass file_id for an attached PDF or url for a PDF link.',
+        'Not a PDF tab',
+      );
+    }
+    if (!page?.pdfId) {
+      return refuse(
+        'No cached PDF document is available for this tab; use screenshot to capture the visible viewport.',
+        'Not cached',
+      );
+    }
+    source = { pdfId: page.pdfId };
+    attrs = `source="pdf_render" url="${escapeAttr(page.url ?? '')}" page="${pageNum}"`;
+  }
+
+  let rendered;
+  try {
+    rendered = await renderCachedPdfPage(source, pageNum, { scale, signal });
+  } catch (err) {
+    if (signal?.aborted || err?.code === 'cancelled') throw err;
+    if (err instanceof PdfError) {
+      return refuse(err.message, `Page ${pageNum}`);
+    }
+    logError('render_pdf_page_failed', err, { pageNum });
+    return refuse('Failed to render this PDF page.', `Page ${pageNum}`);
+  }
+
+  if (!rendered) {
+    return refuse(
+      'Cached PDF bytes are no longer available; use screenshot for the visible viewport or reload the tab.',
+      'Not cached',
+    );
+  }
+
+  return {
+    text: untrusted(
+      attrs,
+      `Rendered PDF page ${rendered.page} of ${rendered.pageCount} (${rendered.width}x${rendered.height} px). Answer directly based on the visual content.`,
+    ),
+    label: RENDER_PDF_LABEL,
+    detail: `Page ${rendered.page} / ${rendered.pageCount}`,
+    imageData: rendered.dataUrl,
+  };
+}
+
 /* ---------------- read_page ---------------- */
 
-function readPage(args, { page }) {
-  const scope = args?.scope === 'viewport' ? 'viewport' : 'page';
+async function readPage(args, { page, signal }) {
+  const scope = args?.scope === 'viewport' ? 'viewport' : args?.scope === 'outline' ? 'outline' : 'page';
   const isPdfPage = page?.kind === 'pdf';
 
   if (scope === 'viewport' && isPdfPage) {
     return {
-      text: 'PDF documents do not expose DOM structures; viewport extraction is unsupported. Use screenshot for visual rendering, or use read_page with query/offset/limit for text content.',
+      text: 'PDF documents do not expose DOM structures; viewport extraction is unsupported. Use render_pdf_page or screenshot for visual rendering, or read_page with scope="outline", page_start/page_end, query, or offset/limit.',
       label: 'Read Page',
       detail: 'Viewport unsupported on PDF',
       failed: true,
@@ -548,56 +997,115 @@ function readPage(args, { page }) {
 
   const body = replaceInlineImages(page?.markdown ?? '');
   const total = body.length;
-  const isPdf = page?.kind === 'pdf';
-  const pdfPages = page?.pages ? `, ${page.pages} pages total` : '';
+  const label = isPdfPage ? 'Read PDF' : 'Read Page';
+  const pdfSource = isPdfPage && page?.pdfId ? { pdfId: page.pdfId } : null;
 
-  if (!total) {
+  if (scope === 'outline') {
+    if (isPdfPage) {
+      return readPdfOutlineResult({
+        source: pdfSource,
+        body,
+        knownTotal: page?.pages,
+        label,
+        detail: 'Outline',
+        envelope: (text) => wrap(page, text),
+        renderHint: 'Call render_pdf_page(page=1) to inspect pages visually.',
+        signal,
+      });
+    }
     return {
-      text: isPdf
-        ? 'No extractable text layer found in PDF (likely scanned or image-only). Use screenshot for visual inspection.'
-        : 'Page content is empty (content unrendered or document has no text).',
-      label: isPdf ? 'Read PDF' : 'Read Page',
-      detail: isPdf ? 'No text layer' : 'Empty content',
-      failed: isPdf ? true : undefined,
+      text: wrap(page, formatWebOutline(body)),
+      label,
+      detail: 'Outline',
     };
+  }
+
+  if (isPdfPage && hasExplicitPageRange(args)) {
+    return readPdfPageRangeResult({
+      args,
+      source: pdfSource,
+      body,
+      knownTotal: page?.pages,
+      label,
+      envelope: (text) => wrap(page, text),
+      renderTargetHint: '',
+      signal,
+    });
+  }
+
+  const pdfPages = page?.pages ? `, ${page.pages} pages total` : '';
+  if (!total) {
+    if (isPdfPage) {
+      return {
+        text: wrap(
+          page,
+          'No extractable text layer found in this PDF (likely scanned or image-only). Call render_pdf_page(page=1) to inspect pages visually, or screenshot for the current viewport.',
+        ),
+        label,
+        detail: 'No text layer',
+      };
+    }
+    return {
+      text: 'Page content is empty (content unrendered or document has no text).',
+      label,
+      detail: 'Empty content',
+    };
+  }
+
+  if (isPdfPage && typeof args?.query === 'string' && args.query.trim()) {
+    return searchPdfWithLazyTail({
+      args,
+      source: pdfSource,
+      body,
+      suffix: pdfPages,
+      label,
+      envelope: (text) => wrap(page, text),
+      truncated: Boolean(page?.truncated),
+      signal,
+    });
   }
 
   return readBody(args, {
     body,
-    noun: isPdf ? 'PDF' : 'page',
+    noun: isPdfPage ? 'PDF' : 'page',
     suffix: pdfPages,
-    label: isPdf ? 'Read PDF' : 'Read Page',
+    label,
     envelope: (text) => wrap(page, text),
+    trackPages: isPdfPage,
   });
 }
 
+function formatQueryHits({ args, hits, query, total, noun, suffix, label, envelope }) {
+  const detail = `Search ${noun}: "${query}"`;
+  if (!hits.length) {
+    return {
+      text: envelope(`No paragraphs matching "${query}" found (${total} chars${suffix}). Consider searching without query or using alternative keywords.`),
+      label,
+      detail,
+    };
+  }
+
+  const queryLimit = Math.min(
+    Math.max(Number.isFinite(args?.limit) ? Math.trunc(args.limit) : 4000, 200),
+    RESULT_CAP,
+  );
+  let text = `Found ${hits.length} paragraph(s) matching "${query}" in ${noun}:\n\n` + hits.join('\n\n');
+  if (text.length > queryLimit) {
+    text =
+      text.slice(0, queryLimit) +
+      `\n\n[Truncated to limit=${queryLimit}. Additional matches exist. Refine query or paginate without query via offset.]`;
+  }
+  text = cap(text, `Total ${total} chars${suffix}; matching paragraphs only.`);
+  return { text: envelope(text), label, detail };
+}
+
 /** Shared query / offset+limit reader for the page body and uploaded documents. */
-function readBody(args, { body, noun, suffix, label, envelope }) {
+function readBody(args, { body, noun, suffix, label, envelope, trackPages = false }) {
   const total = body.length;
   const query = typeof args?.query === 'string' ? args.query.trim() : '';
   if (query) {
-    const hits = findParagraphs(body, query, 12);
-    const detail = `Search ${noun}: "${query}"`;
-    if (!hits.length) {
-      return {
-        text: envelope(`No paragraphs matching "${query}" found (${total} chars${suffix}). Consider searching without query or using alternative keywords.`),
-        label,
-        detail,
-      };
-    }
-
-    const queryLimit = Math.min(
-      Math.max(Number.isFinite(args?.limit) ? Math.trunc(args.limit) : 4000, 200),
-      RESULT_CAP,
-    );
-    let text = `Found ${hits.length} paragraph(s) matching "${query}" in ${noun}:\n\n` + hits.join('\n\n');
-    if (text.length > queryLimit) {
-      text =
-        text.slice(0, queryLimit) +
-        `\n\n[Truncated to limit=${queryLimit}. Additional matches exist. Refine query or paginate without query via offset.]`;
-    }
-    text = cap(text, `Total ${total} chars${suffix}; matching paragraphs only.`);
-    return { text: envelope(text), label, detail };
+    const hits = findParagraphs(body, query, 12, { trackPages });
+    return formatQueryHits({ args, hits, query, total, noun, suffix, label, envelope });
   }
 
   const rawOffset = Number.isFinite(args?.offset) ? Math.max(0, Math.trunc(args.offset)) : 0;
@@ -623,7 +1131,7 @@ function readBody(args, { body, noun, suffix, label, envelope }) {
 const FILE_FORMAT_LABELS = { pdf: 'PDF', docx: 'Word', xlsx: 'Excel', pptx: 'PowerPoint', text: 'text', image: 'image' };
 const FILE_PAGE_UNITS = { pdf: 'pages', pptx: 'slides', xlsx: 'sheets' };
 
-function readFile(args, { attachments }) {
+async function readFile(args, { attachments, signal }) {
   const id = typeof args?.file_id === 'string' ? args.file_id.trim() : '';
   const file = id && attachments ? attachments.get(id) : null;
   if (!file) {
@@ -649,10 +1157,60 @@ function readFile(args, { attachments }) {
     };
   }
 
+  const isPdf = file.format === 'pdf';
   const body = replaceInlineImages(file.text ?? '');
+  const envelope = (text) => untrusted(attrs, text);
+
+  const lazyPdfSource = () => {
+    if (!isPdf) return null;
+    try {
+      const raw = attachments.readBytes(file);
+      return { bytes: new Uint8Array(raw), cacheKey: `att:${file.id}` };
+    } catch {
+      return null;
+    }
+  };
+
+  if (isPdf && args?.scope === 'outline') {
+    const out = await readPdfOutlineResult({
+      source: lazyPdfSource(),
+      body,
+      knownTotal: file.pages,
+      label: 'Read File',
+      detail: 'Outline',
+      envelope,
+      renderHint: `Call render_pdf_page(source="attachment", file_id="${file.id}", page=1) to inspect pages visually.`,
+      signal,
+    });
+    return { ...out, detail: `${file.name}: ${out.detail}` };
+  }
+
+  if (isPdf && hasExplicitPageRange(args)) {
+    const out = await readPdfPageRangeResult({
+      args,
+      source: lazyPdfSource(),
+      body,
+      knownTotal: file.pages,
+      label: 'Read File',
+      envelope,
+      renderTargetHint: `source="attachment", file_id="${file.id}"`,
+      signal,
+    });
+    return { ...out, detail: `${file.name}: ${out.detail}` };
+  }
+
   if (!body) {
+    if (isPdf) {
+      return {
+        text: envelope(
+          `This PDF attachment has no extractable text layer (likely scanned or image-only). Call render_pdf_page(source="attachment", file_id="${file.id}", page=1) to inspect pages visually.`,
+        ),
+        label: 'Read File',
+        detail: `${file.name}: No text layer`,
+      };
+    }
     return {
-      text: untrusted(attrs, 'This attachment has no extractable text.'),
+      text: envelope('This attachment has no extractable text.'),
       label: 'Read File',
       detail: file.name,
       failed: true,
@@ -662,12 +1220,28 @@ function readFile(args, { attachments }) {
   const unit = FILE_PAGE_UNITS[file.format];
   let suffix = unit && file.pages ? `, ${file.pages} ${unit} total` : '';
   if (file.truncated) suffix += ', text truncated at upload';
+
+  if (isPdf && typeof args?.query === 'string' && args.query.trim()) {
+    const out = await searchPdfWithLazyTail({
+      args,
+      source: file.truncated ? lazyPdfSource() : null,
+      body,
+      suffix,
+      label: 'Read File',
+      envelope,
+      truncated: Boolean(file.truncated),
+      signal,
+    });
+    return { ...out, detail: `${file.name}: ${out.detail}` };
+  }
+
   const out = readBody(args, {
     body,
     noun: 'file',
     suffix,
     label: 'Read File',
-    envelope: (text) => untrusted(attrs, text),
+    envelope,
+    trackPages: isPdf,
   });
   return { ...out, detail: `${file.name}: ${out.detail}` };
 }
@@ -835,18 +1409,68 @@ async function fetchUrl(args, { apiKey, baseUrl, signal }) {
     throw new ToolError(400, `URL not allowed: ${err?.message ?? err}`);
   }
 
-  // Handle PDF documents directly via PDF parsing pipeline
-  if (looksLikePdfUrl(url)) {
+  // Handle PDF URLs directly via the local PDF parsing pipeline (soft-hint URLs fall back if non-PDF).
+  const wantsPdfMode = args?.scope === 'outline' || hasExplicitPageRange(args);
+  if (looksLikePdfUrl(url) || looksLikePdfPathHint(url) || wantsPdfMode) {
     const out = await fetchPdf(url, signal);
-    const note = out.truncated
-      ? `(PDF: ${out.pageCount} pages, truncated to initial segment)`
-      : `(PDF: ${out.pageCount} pages)`;
-    const text = cap(replaceInlineImages(out.text), note);
-    return {
-      text: untrusted(`source="fetch_url" url="${escapeAttr(url)}" kind="pdf"`, `${note}\n\n${text}`),
-      label: 'Read PDF',
-      detail: `${out.pageCount} pages, ${out.chars} chars`,
-    };
+    if (!out.notPdf) {
+      const envelope = (text) => untrusted(`source="fetch_url" url="${escapeAttr(url)}" kind="pdf"`, text);
+      const source = { pdfId: out.pdfId };
+      if (args?.scope === 'outline') {
+        return readPdfOutlineResult({
+          source,
+          body: replaceInlineImages(out.text),
+          knownTotal: out.pageCount,
+          label: 'Read PDF',
+          detail: 'Outline',
+          envelope,
+          renderHint: `Call render_pdf_page(source="url", url="${url}", page=1) to inspect pages visually.`,
+          signal,
+        });
+      }
+      if (hasExplicitPageRange(args)) {
+        return readPdfPageRangeResult({
+          args,
+          source,
+          body: replaceInlineImages(out.text),
+          knownTotal: out.pageCount,
+          label: 'Read PDF',
+          envelope,
+          renderTargetHint: `source="url", url="${url}"`,
+          signal,
+        });
+      }
+      if (!out.hasText) {
+        return {
+          text: envelope(
+            `PDF (${out.pageCount} pages) contains no extractable text layer (likely scanned). Call render_pdf_page(source="url", url="${url}", page=1) to inspect pages visually.`,
+          ),
+          label: 'Read PDF',
+          detail: `${out.pageCount} pages, no text layer`,
+        };
+      }
+      const suffix = `, ${out.pageCount} pages total${out.truncated ? ', initial extract truncated' : ''}`;
+      if (typeof args?.query === 'string' && args.query.trim()) {
+        return searchPdfWithLazyTail({
+          args,
+          source,
+          body: replaceInlineImages(out.text),
+          suffix,
+          label: 'Read PDF',
+          envelope,
+          truncated: Boolean(out.truncated),
+          signal,
+        });
+      }
+      return readBody(args, {
+        body: replaceInlineImages(out.text),
+        noun: 'PDF',
+        suffix,
+        label: 'Read PDF',
+        envelope,
+        trackPages: true,
+      });
+    }
   }
 
   const res = await fetchJson(`${withV1(baseUrl)}/tools/fetch`, { url }, apiKey, signal);
@@ -876,12 +1500,22 @@ function looksLikePdfUrl(url) {
   return /(^|[?&])(format|type|download)=pdf/.test(q);
 }
 
-/** In-memory cache for parsed PDF content to avoid redundant round-trips */
-const pdfCache = new Map();
+function looksLikePdfPathHint(url) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  return /\/pdf(?:\/|$)/i.test(u.pathname);
+}
 
 async function fetchPdf(url, signal) {
-  const hit = pdfCache.get(url);
-  if (hit && Date.now() - hit.at < 10 * 60_000) return hit.value;
+  const cachedId = lookupUrlPdfId(url);
+  if (cachedId) {
+    const hit = getCachedPdfExtract(cachedId);
+    if (hit) return hit;
+  }
 
   await assertPublicHttpUrl(url);
   const timeout = AbortSignal.timeout(30_000);
@@ -894,15 +1528,12 @@ async function fetchPdf(url, signal) {
     throw err;
   }
   if (!res.ok) throw new ToolError(res.status, `Failed to fetch PDF: HTTP ${res.status}`);
-  const buf = await readBodyCapped(res, 64 * 1024 * 1024);
-
-  const out = await extractPdfText(buf, { signal });
-  if (!out.text.trim()) {
-    throw new ToolError(404, 'PDF contains no extractable text layer (likely scanned). Use screenshot instead.');
+  const buf = await readBodyCapped(res, MAX_PDF_BYTES);
+  if (buf.length < 5 || buf.subarray(0, 5).toString('latin1') !== '%PDF-') {
+    return { notPdf: true };
   }
-  pdfCache.set(url, { at: Date.now(), value: out });
-  if (pdfCache.size > 12) pdfCache.delete(pdfCache.keys().next().value);
-  return out;
+
+  return ingestPdfBytes(buf, { url, signal });
 }
 
 /* ---------------- Helpers ---------------- */

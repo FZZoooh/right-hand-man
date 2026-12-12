@@ -3,6 +3,7 @@ import {
   discardAttachment,
   guessFormat,
   MAX_ATTACHMENT_BYTES,
+  MAX_PDF_ATTACHMENT_BYTES,
   MAX_ATTACHMENTS,
   prepareImage,
   rememberImageUrl,
@@ -72,10 +73,12 @@ export function useAttachmentDrafts(settings: Settings | null, onError: (message
       const ctrl = new AbortController();
       uploads.current.set(key, ctrl);
       try {
-        const body = guessFormat(file.name, file.type) === 'image' ? await prepareImage(file) : file;
+        const format = guessFormat(file.name, file.type);
+        const body = format === 'image' ? await prepareImage(file) : file;
         if (ctrl.signal.aborted) return;
-        if (body.size > MAX_ATTACHMENT_BYTES) {
-          throw new Error(t('error.attachment.too_large', { limitMb: MAX_ATTACHMENT_BYTES / 1024 / 1024 }));
+        const limitBytes = format === 'pdf' ? MAX_PDF_ATTACHMENT_BYTES : MAX_ATTACHMENT_BYTES;
+        if (body.size > limitBytes) {
+          throw new Error(t('error.attachment.too_large', { limitMb: limitBytes / 1024 / 1024 }));
         }
         const attachment = await uploadAttachment(s, body, file.name, ctrl.signal);
         const item = itemsRef.current.find((it) => it.key === key);
@@ -124,12 +127,13 @@ export function useAttachmentDrafts(settings: Settings | null, onError: (message
       const accepted: Array<{ card: DraftAttachment; file: File }> = [];
       for (const file of files.slice(0, room)) {
         const format = guessFormat(file.name, file.type);
+        const limitBytes = format === 'pdf' ? MAX_PDF_ATTACHMENT_BYTES : MAX_ATTACHMENT_BYTES;
         // Images are checked after downscaling; everything else can be rejected before any upload.
-        if (format !== 'image' && file.size > MAX_ATTACHMENT_BYTES) {
+        if (format !== 'image' && file.size > limitBytes) {
           onErrorRef.current(
             t('attachment.uploadFailed', {
               name: file.name,
-              message: t('error.attachment.too_large', { limitMb: MAX_ATTACHMENT_BYTES / 1024 / 1024 }),
+              message: t('error.attachment.too_large', { limitMb: limitBytes / 1024 / 1024 }),
             }),
           );
           continue;

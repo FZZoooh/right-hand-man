@@ -3,25 +3,58 @@
 
 /**
  * Find paragraphs in a Markdown body that contain query.
+ * When `trackPages` is enabled, tracks `### Page N` headings, skips bare page headers from hits,
+ * and prefixes each hit with `[Page N] `. If the exact phrase yields no hits and the query has
+ * multiple whitespace-separated terms, falls back to matching paragraphs containing all terms.
  * @param {string} body page text
  * @param {string} query keyword (case-insensitive)
  * @param {number} max how many paragraphs to return at most
- * @returns {string[]} matching paragraphs (short noise lines already dropped)
+ * @param {{ trackPages?: boolean }} [opts]
+ * @returns {string[]} matching paragraphs
  */
-export function findParagraphs(body, query, max = 12) {
-  const needle = query.toLowerCase();
-  const blocks = body
+export function findParagraphs(body, query, max = 12, { trackPages = false } = {}) {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return [];
+  const rawBlocks = body
     .split(/\n\s*\n/)
     .map((b) => b.trim())
     .filter((b) => b.length > 0);
 
+  const blocks = [];
+  let activePage = null;
+  for (const text of rawBlocks) {
+    if (trackPages) {
+      const m = /^### Page (\d+)$/.exec(text);
+      if (m) {
+        activePage = Number(m[1]);
+        continue;
+      }
+    }
+    blocks.push({ text, page: activePage });
+  }
+
+  const formatHit = (block, focusNeedle) => {
+    const excerpted = block.text.length > 1200 ? excerpt(block.text, focusNeedle, 1200) : block.text;
+    return block.page != null ? `[Page ${block.page}] ${excerpted}` : excerpted;
+  };
+
   const hits = [];
   for (const block of blocks) {
-    if (!block.toLowerCase().includes(needle)) continue;
-    // a huge block (e.g. the whole page with no blank lines) is excerpted, so one hit can't eat the budget
-    const text = block.length > 1200 ? excerpt(block, needle, 1200) : block;
-    hits.push(text);
-    if (hits.length >= max) break;
+    if (!block.text.toLowerCase().includes(needle)) continue;
+    hits.push(formatHit(block, needle));
+    if (hits.length >= max) return hits;
+  }
+
+  if (!hits.length) {
+    const terms = [...new Set(needle.split(/\s+/).filter(Boolean))];
+    if (terms.length >= 2) {
+      for (const block of blocks) {
+        const lower = block.text.toLowerCase();
+        if (!terms.every((t) => lower.includes(t))) continue;
+        hits.push(formatHit(block, terms[0]));
+        if (hits.length >= max) break;
+      }
+    }
   }
   return hits;
 }

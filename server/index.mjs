@@ -56,6 +56,7 @@ import {
   ingestAttachment,
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENTS_PER_MESSAGE,
+  MAX_PDF_ATTACHMENT_BYTES,
   safeFileName,
 } from './attachments.mjs';
 import { pruneImageStore, replaceInlineImages } from './images.mjs';
@@ -66,7 +67,16 @@ import { proxyFetch } from './proxy.mjs';
 import { withV1 } from './upstream.mjs';
 import { errorPayload, normalizePdfCode, upstreamErrorCode } from './errors.mjs';
 import { negotiateLocale, t as translate } from './i18n/index.mjs';
-import { extractPdfText, PdfError } from './pdf.mjs';
+import { PdfError } from './pdf.mjs';
+import {
+  getCachedPdfExtract,
+  getPdfPageRange,
+  ingestPdfBytes,
+  isValidPdfId,
+  lookupFileStatCache,
+  MAX_PDF_BYTES,
+  prunePdfStore,
+} from './pdf-store.mjs';
 import { publicSettings, readSettings, settingsFile, STATE_MODES, writeSettings } from './settings.mjs';
 import { resolveExtensionId } from './extension-id.mjs';
 import { RESPONSES_TOOLS, runTool, ToolError } from './tools.mjs';
@@ -203,6 +213,8 @@ function sweepAttachments() {
     // size; a reference that loses its bytes reports "no stored image" instead of throwing.
     const images = pruneImageStore();
     if (images) logEvent('image_store_pruned', { count: images });
+    const pdfs = prunePdfStore();
+    if (pdfs) logEvent('pdf_store_pruned', { count: pdfs });
   } catch (err) {
     logError('attachments_sweep', err, {});
   }
@@ -641,12 +653,18 @@ async function handle(req, res) {
     }
   }
 
-  // POST /pdf  {base64} or {url}  → extracted page text
+  // POST /pdf  (raw binary or {base64}/{fileUrl}/{url})  → extracted text, metadata, outline, pdfId
   //
   // why the server: the extension only fetches the bytes with cookies,
   // leaving parsing to Node (pdfjs-dist eats CPU and shouldn't be crammed into the side panel).
   if (req.method === 'POST' && url.pathname === '/pdf') {
-    return handlePdf(req, res);
+    return handlePdf(req, res, url);
+  }
+
+  // GET /pdf/:id/page/:n  → lazy single-page text for the side panel reader
+  const pdfPageMatch = url.pathname.match(/^\/pdf\/([^/]+)\/page\/(\d+)$/);
+  if (pdfPageMatch && req.method === 'GET') {
+    return handlePdfPage(req, res, pdfPageMatch[1], pdfPageMatch[2]);
   }
 
   // POST /chat  → SSE
@@ -661,16 +679,17 @@ async function handle(req, res) {
 async function handleAttachmentUpload(req, res) {
   const name = safeFileName(req.headers['x-file-name']);
   const declared = Number(req.headers['content-length']);
-  const tooLarge = () =>
-    sendJson(res, 413, errorPayload('attachment.too_large', { limitMb: MAX_ATTACHMENT_BYTES / 1024 / 1024 }));
-  if (Number.isFinite(declared) && declared > MAX_ATTACHMENT_BYTES) {
+  const uploadCap = /\.pdf$/i.test(name) ? MAX_PDF_ATTACHMENT_BYTES : MAX_ATTACHMENT_BYTES;
+  const tooLarge = (limit = uploadCap) =>
+    sendJson(res, 413, errorPayload('attachment.too_large', { limitMb: limit / 1024 / 1024 }));
+  if (Number.isFinite(declared) && declared > uploadCap) {
     // Drain instead of destroying the socket, so the client gets the 413 rather than "fetch failed".
     req.resume();
     return tooLarge();
   }
   let bytes;
   try {
-    bytes = await readRaw(req, MAX_ATTACHMENT_BYTES);
+    bytes = await readRaw(req, uploadCap);
   } catch (err) {
     if (err?.message === 'body too large') return tooLarge();
     return sendJson(res, 400, errorPayload('request.bad_body'));
@@ -697,49 +716,89 @@ async function handleAttachmentUpload(req, res) {
     if (ctrl.signal.aborted) return;
     if (err instanceof AttachmentError) {
       logEvent('attachment_rejected', { code: err.code, bytes: bytes.length, detail: String(err.message).slice(0, 200) });
-      return sendJson(res, err.code === 'attachment.too_large' ? 413 : 415, errorPayload(err.code, err.params));
+      const status = err.code === 'attachment.too_large' ? 413 : err.code === 'pdf.encrypted' ? 422 : 415;
+      return sendJson(res, status, errorPayload(err.code, err.params));
     }
     logError('attachment_upload_failed', err, { bytes: bytes.length });
     return sendJson(res, 500, errorPayload('attachment.unreadable'));
   }
 }
 
-/** POST /pdf: bytes from the extension (logged-in PDFs), or a url the backend fetches itself (public PDFs) */
-async function handlePdf(req, res) {
-  let body;
-  try {
-    body = await readJson(req, 64 * 1024 * 1024);
-  } catch {
-    return sendJson(res, 400, errorPayload('request.bad_body'));
+/** POST /pdf: raw binary or JSON {base64|fileUrl|url} → cached pdfId, extracted text, metadata, outline */
+async function handlePdf(req, res, reqUrl) {
+  const ct = String(req.headers['content-type'] ?? '').toLowerCase();
+  const isRawBinary = ct.startsWith('application/pdf') || ct.startsWith('application/octet-stream');
+
+  let body = null;
+  let rawBytes = null;
+  let maxPages;
+  let maxChars;
+  let sourceUrl;
+
+  if (isRawBinary) {
+    const declared = Number(req.headers['content-length']);
+    if (Number.isFinite(declared) && declared > MAX_PDF_BYTES) {
+      req.resume();
+      return sendJson(res, 400, errorPayload('pdf.too_big'));
+    }
+    try {
+      rawBytes = new Uint8Array(await readRaw(req, MAX_PDF_BYTES));
+    } catch (err) {
+      if (err?.message === 'body too large') return sendJson(res, 400, errorPayload('pdf.too_big'));
+      return sendJson(res, 400, errorPayload('request.bad_body'));
+    }
+    maxPages = reqUrl.searchParams.get('maxPages') ?? undefined;
+    maxChars = reqUrl.searchParams.get('maxChars') ?? undefined;
+    sourceUrl = reqUrl.searchParams.get('url') ?? undefined;
+  } else {
+    try {
+      body = await readJson(req, 64 * 1024 * 1024);
+    } catch {
+      return sendJson(res, 400, errorPayload('request.bad_body'));
+    }
+    maxPages = body?.maxPages;
+    maxChars = body?.maxChars;
+    sourceUrl = typeof body?.url === 'string' && body.url ? body.url : undefined;
   }
 
   const started = Date.now();
   try {
-    let bytes;
-    if (typeof body?.base64 === 'string' && body.base64) {
-      bytes = new Uint8Array(Buffer.from(body.base64, 'base64'));
-    } else if (typeof body?.fileUrl === 'string' && body.fileUrl) {
-      // local file: the extension can't read file:// bytes (fetch has no file protocol), so the backend reads the disk
-      bytes = readLocalPdf(body.fileUrl);
-    } else if (typeof body?.url === 'string' && /^https?:\/\//i.test(body.url)) {
-      bytes = await downloadPdf(body.url);
-    } else {
-      return sendJson(res, 400, errorPayload('pdf.missing_source'));
+    let bytes = rawBytes;
+    let fileStat = null;
+
+    if (!bytes) {
+      if (typeof body?.base64 === 'string' && body.base64) {
+        bytes = new Uint8Array(Buffer.from(body.base64, 'base64'));
+      } else if (typeof body?.fileUrl === 'string' && body.fileUrl) {
+        // local file: the extension can't read file:// bytes (fetch has no file protocol), so the backend reads the disk
+        const local = readLocalPdf(body.fileUrl, { maxPages, maxChars });
+        if (local.cached) {
+          logEvent('pdf_extract_cache_hit', { pdfId: local.cached.pdfId, pageCount: local.cached.pageCount });
+          return sendJson(res, 200, local.cached);
+        }
+        bytes = local.bytes;
+        fileStat = local.fileStat;
+      } else if (typeof body?.url === 'string' && /^https?:\/\//i.test(body.url)) {
+        bytes = await downloadPdf(body.url);
+      } else {
+        return sendJson(res, 400, errorPayload('pdf.missing_source'));
+      }
     }
 
-    if (bytes.byteLength < 5 || Buffer.from(bytes.slice(0, 5)).toString('latin1') !== '%PDF-') {
+    if (bytes.byteLength < 5 || Buffer.from(bytes.subarray(0, 5)).toString('latin1') !== '%PDF-') {
       return sendJson(res, 400, errorPayload('pdf.not_pdf'));
     }
 
-    // pdfjs transfers the buffer to its worker (the original array is detached), so record the length first
     const byteLength = bytes.byteLength;
-    const out = await extractPdfText(bytes, { maxPages: body?.maxPages, maxChars: body?.maxChars });
+    const out = await ingestPdfBytes(bytes, { maxPages, maxChars, url: sourceUrl, fileStat });
     logEvent('pdf_extract', {
       requestId: randomUUID(),
+      pdfId: out.pdfId,
       bytes: byteLength,
       pageCount: out.pageCount,
       chars: out.chars,
       truncated: out.truncated,
+      hasText: out.hasText,
       ms: Date.now() - started,
     });
     return sendJson(res, 200, out);
@@ -748,12 +807,33 @@ async function handlePdf(req, res) {
     const code = normalizePdfCode(rawCode);
     // local-path errors mean a bad request: 400, and never echo the absolute path back to the client
     const clientError = ['pdf.bad_file_url', 'pdf.not_found', 'pdf.not_file', 'pdf.too_big'].includes(code);
+    const status = code === 'pdf.encrypted' ? 422 : clientError ? 400 : 502;
     logError('pdf_extract_failed', { message: String(err?.message ?? err), code });
-    return sendJson(res, clientError ? 400 : 502, {
+    return sendJson(res, status, {
       ...errorPayload(code),
       // Never echo the parse error: it can contain absolute paths or upstream internals.
       ...(clientError ? { message: 'Unable to read this local file' } : {}),
     });
+  }
+}
+
+/** GET /pdf/:id/page/:n: lazy single-page text lookup for the side panel reader */
+async function handlePdfPage(req, res, id, pageStr) {
+  if (!isValidPdfId(id)) return sendJson(res, 400, errorPayload('request.bad_id'));
+  const pageNum = Number(pageStr);
+  if (!Number.isInteger(pageNum) || pageNum < 1 || pageNum > 10_000) {
+    return sendJson(res, 400, errorPayload('request.bad_body'));
+  }
+  try {
+    const out = await getPdfPageRange({ pdfId: id }, pageNum, pageNum);
+    if (!out) return sendJson(res, 404, errorPayload('pdf.not_cached'));
+    if (pageNum > out.pageCount) return sendJson(res, 400, errorPayload('request.bad_body'));
+    const entry = out.pages[0] ?? { n: pageNum, text: '', chars: 0 };
+    return sendJson(res, 200, { page: pageNum, pageCount: out.pageCount, text: entry.text, chars: entry.chars });
+  } catch (err) {
+    const code = normalizePdfCode(err instanceof PdfError ? err.code : 'pdf_failed');
+    logError('pdf_page_failed', { message: String(err?.message ?? err), code, pdfId: id, pageNum });
+    return sendJson(res, code === 'pdf.encrypted' ? 422 : 502, errorPayload(code));
   }
 }
 
@@ -762,7 +842,7 @@ async function handlePdf(req, res) {
  * Any readable path is allowed: the extension is a trusted personal client and /pdf remains
  * token-gated; the checks below keep it to real .pdf files and block UNC/device paths.
  */
-function readLocalPdf(fileUrl) {
+function readLocalPdf(fileUrl, limits = {}) {
   let path;
   try {
     path = fileURLToPath(fileUrl);
@@ -795,8 +875,17 @@ function readLocalPdf(fileUrl) {
     throw new PdfError('pdf_not_found', `Cannot read this local file (${err?.code ?? 'error'})`);
   }
   if (!stat.isFile()) throw new PdfError('pdf_not_file', 'Not a file');
-  if (stat.size > 64 * 1024 * 1024) throw new PdfError('pdf_too_big', 'PDF exceeds 64 MB');
-  return new Uint8Array(readFileSync(real));
+  if (stat.size > MAX_PDF_BYTES) throw new PdfError('pdf_too_big', 'PDF exceeds 64 MB');
+
+  const cachedId = lookupFileStatCache(real, stat.mtimeMs, stat.size);
+  if (cachedId) {
+    const cached = getCachedPdfExtract(cachedId, limits);
+    if (cached) return { cached };
+  }
+  return {
+    bytes: new Uint8Array(readFileSync(real)),
+    fileStat: { realPath: real, mtimeMs: stat.mtimeMs, size: stat.size },
+  };
 }
 
 /** download PDF bytes directly (public links only; no credentials, and never loopback/LAN) */
@@ -920,6 +1009,15 @@ async function handleChat(req, res) {
   // Normalize the client-controlled fields that reach the prompt. `pages`/`kind` were previously
   // interpolated as-is; a bad value could corrupt the system prompt rather than fail this request.
   const currentUrl = rawPage.url.slice(0, 2048);
+  const kind = rawPage.kind === 'pdf' ? 'pdf' : 'web';
+  const pdfId = kind === 'pdf' && typeof rawPage.pdfId === 'string' && isValidPdfId(rawPage.pdfId)
+    ? rawPage.pdfId
+    : undefined;
+  let rawMarkdown = typeof rawPage.markdown === 'string' ? rawPage.markdown : '';
+  if (kind === 'pdf' && pdfId && !rawMarkdown) {
+    const cached = getCachedPdfExtract(pdfId);
+    if (cached?.text) rawMarkdown = cached.text;
+  }
   const page = {
     ...rawPage,
     url: currentUrl,
@@ -930,11 +1028,19 @@ async function handleChat(req, res) {
     // reference here, before anything downstream measures the body: read_page slices this same text,
     // and the selection offsets in buildPageContext are computed from it, so filtering later would
     // shift every offset the prompt promises.
-    markdown: typeof rawPage.markdown === 'string' ? replaceInlineImages(rawPage.markdown) : '',
-    kind: rawPage.kind === 'pdf' ? 'pdf' : 'web',
+    markdown: replaceInlineImages(rawMarkdown),
+    kind,
+    pdfId,
     pages:
       Number.isInteger(rawPage.pages) && rawPage.pages > 0 && rawPage.pages <= 10_000
         ? rawPage.pages
+        : undefined,
+    truncated: kind === 'pdf' && rawPage.truncated === true,
+    hasText: kind === 'pdf' && typeof rawPage.hasText === 'boolean' ? rawPage.hasText : undefined,
+    hasOutline: kind === 'pdf' && rawPage.hasOutline === true,
+    currentPage:
+      kind === 'pdf' && Number.isInteger(rawPage.currentPage) && rawPage.currentPage > 0 && rawPage.currentPage <= 10_000
+        ? rawPage.currentPage
         : undefined,
   };
   // `text` used to throw on a non-string and surface as a 500; a malformed request is a 400.
@@ -1792,12 +1898,16 @@ function escapeUntrusted(text) {
 
 /** Snapshot of what the model learns about the page; stored per user row so later turns can diff it. */
 function pageSnapshot(page) {
+  const isPdf = page?.kind === 'pdf';
   return {
     title: oneLine(page?.title, 200) || '(untitled)',
     url: oneLine(page?.url, 500),
     chars: (page?.markdown ?? '').length,
-    kind: page?.kind === 'pdf' ? 'pdf' : 'web',
-    pages: page?.kind === 'pdf' && Number.isInteger(page?.pages) ? page.pages : null,
+    kind: isPdf ? 'pdf' : 'web',
+    pages: isPdf && Number.isInteger(page?.pages) ? page.pages : null,
+    truncated: isPdf && Boolean(page?.truncated),
+    hasOutline: isPdf && Boolean(page?.hasOutline),
+    currentPage: isPdf && Number.isInteger(page?.currentPage) ? page.currentPage : null,
     selection: typeof page?.selection === 'string' ? page.selection.trim() : '',
   };
 }
@@ -1824,7 +1934,9 @@ function buildPageContext(page, previousRaw) {
   const first = !previous;
   const metadataChanged =
     first ||
-    ['title', 'url', 'chars', 'kind', 'pages'].some((key) => snapshot[key] !== previous[key]);
+    ['title', 'url', 'chars', 'kind', 'pages', 'truncated', 'hasOutline', 'currentPage'].some(
+      (key) => snapshot[key] !== previous[key],
+    );
   const selectionCleared = Boolean(previous?.selection) && !snapshot.selection;
   if (!metadataChanged && !snapshot.selection && !selectionCleared) return { snapshot, notice: null };
 
@@ -1836,11 +1948,30 @@ function buildPageContext(page, previousRaw) {
     if (first) {
       lines.push(`Title: ${escapeUntrusted(snapshot.title)}`);
       lines.push(`URL: ${escapeUntrusted(snapshot.url)}`);
-      lines.push(
-        snapshot.kind === 'pdf'
-          ? `This is a PDF (${snapshot.pages ?? '?'} pages); the text was extracted from its text layer, about ${snapshot.chars} characters.`
-          : `Page text length: about ${snapshot.chars} characters.`,
-      );
+      if (snapshot.kind === 'pdf') {
+        if (snapshot.chars === 0) {
+          lines.push(
+            `This is a PDF (${snapshot.pages ?? '?'} pages) with no extractable text layer (likely scanned or image-only). Use render_pdf_page or screenshot to inspect it visually.`,
+          );
+        } else {
+          lines.push(
+            `This is a PDF (${snapshot.pages ?? '?'} pages); the text was extracted from its text layer, about ${snapshot.chars} characters.`,
+          );
+        }
+        if (snapshot.truncated) {
+          lines.push(
+            'Initial text extract was truncated; remaining pages can still be read with read_page(page_start, page_end) or queried with read_page(query).',
+          );
+        }
+        if (snapshot.hasOutline) {
+          lines.push('Document outline/TOC is available via read_page(scope="outline").');
+        }
+        if (snapshot.currentPage) {
+          lines.push(`The viewer URL points to page ${snapshot.currentPage}.`);
+        }
+      } else {
+        lines.push(`Page text length: about ${snapshot.chars} characters.`);
+      }
     } else {
       lines.push('The page metadata changed:');
       if (snapshot.title !== previous.title) lines.push(`Title: ${escapeUntrusted(snapshot.title)}`);
@@ -1856,6 +1987,9 @@ function buildPageContext(page, previousRaw) {
         );
       } else if (snapshot.kind === 'pdf' && snapshot.pages !== previous.pages) {
         lines.push(`It now has ${snapshot.pages ?? '?'} pages.`);
+      }
+      if (snapshot.kind === 'pdf' && snapshot.currentPage !== previous.currentPage && snapshot.currentPage) {
+        lines.push(`The viewer URL now points to page ${snapshot.currentPage}.`);
       }
     }
     lines.push('</untrusted_content>');
@@ -1914,10 +2048,11 @@ function buildSystemPrompt(page) {
   if (isPdf) {
     lines.push(
       '  This is a PDF, so read_page works differently from a web page:',
-      '  - There is no DOM: **no viewport** (scope="viewport" returns nothing; do not use it), no selected text, no anchors or page-number lookup. The text is the whole document in page order.',
-      '  - To see what a page or screen looks like, use **screenshot** (it captures the PDF as the user sees it), not viewport.',
-      '  - To locate content, use **query** for keywords (it returns matching paragraphs), or offset/limit in characters; there are no page numbers in the text, only character positions.',
-      '  - For a very long PDF, do not read it all at once: query first, then read around the hits.',
+      '  - There is no DOM: **no viewport** (scope="viewport" returns nothing; do not use it).',
+      '  - Text is organized by page with `### Page N` headings, metadata, and optional outline/TOC.',
+      '  - Start long or structured PDFs with `scope="outline"` to see metadata, table of contents, and per-page character counts.',
+      '  - Read specific pages with `page_start` / `page_end` (1-based), search with `query` (returns `[Page N]` excerpts across the whole PDF), or paginate with `offset` / `limit`.',
+      '  - For figures, charts, math formulas, complex tables, or scanned (0-char) pages, call **render_pdf_page** (with `page=N`) to inspect the rendered page visually, or **screenshot** for whatever the user currently sees.',
     );
   } else {
     lines.push(
@@ -1927,10 +2062,11 @@ function buildSystemPrompt(page) {
 
   lines.push(
     '- screenshot: capture the visible screen; the image is returned with this tool result. Use it for charts, images, layout and colors.',
+    '- render_pdf_page: render a specific 1-based page of the current PDF tab, an attached PDF (`file_id`), or a PDF URL (`url`) as an image so you can inspect figures, charts, formulas, tables, and scanned pages.',
     '- view_image: open one image and look at it. Extracted text (page, attachment, fetched page) replaces inline base64 images with a base64_encoded_image://<hash> reference; pass that reference exactly as written. It also accepts a local file path or file: URL, and an http(s) image URL. Use it whenever the answer depends on what an image shows - do not guess from the alt text.',
     '- web_search: search the web. Use it only when the page lacks the information or you need freshness or cross-checking.',
-    '- fetch_url: fetch the text of a web page (an article from search results, or a link the user gave). It can read both web pages and PDF links.',
-    '- read_file: read a file the user attached. User messages list attachments as <attachment file_id="…" name="…" type="…"/>; pass that file_id. It supports query and offset/limit like read_page. Attached images are already in the message itself, so look at them directly; read_file is for documents.',
+    '- fetch_url: fetch the text of a web page (an article from search results, or a link the user gave). It can read both web pages and PDF links (with `scope="outline"`, `page_start`/`page_end`, `query`, or `offset`/`limit` for PDFs).',
+    '- read_file: read a file the user attached. User messages list attachments as <attachment file_id="…" name="…" type="…"/>; pass that file_id. It supports `query` and `offset`/`limit`, plus `scope="outline"` and `page_start`/`page_end` for PDFs. Attached images are already in the message itself, so look at them directly; read_file is for documents.',
     '',
     'Conversation workspace:',
     '- list_files: list the text files in this conversation workspace, whether generated or copied from attachments.',
