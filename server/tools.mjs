@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { IMAGE_REF_SCHEME, MAX_IMAGE_BYTES, replaceInlineImages, sniffImageMime, storedImageBytes } from './images.mjs';
 import { assertPublicHttpUrl, fetchPublic, readBodyCapped } from './net.mjs';
+import { proxyFetch } from './proxy.mjs';
 import { extractPdfText } from './pdf.mjs';
 import { decodeText, findParagraphs } from './text.mjs';
 import { withV1 } from './upstream.mjs';
@@ -946,7 +947,7 @@ async function fetchJson(url, payload, apiKey, signal) {
   const stop = signal ? AbortSignal.any([signal, timeout]) : timeout;
   let res;
   try {
-    res = await fetch(url, {
+    res = await proxyFetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify(payload),

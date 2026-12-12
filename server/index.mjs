@@ -62,6 +62,7 @@ import { pruneImageStore, replaceInlineImages } from './images.mjs';
 import { lifecycleInfo, markCleanExit, startLifecycle } from './lifecycle.mjs';
 import { debugEnabled, debugLog, logError, logEvent } from './log.mjs';
 import { fetchPublic, readBodyCapped } from './net.mjs';
+import { proxyFetch } from './proxy.mjs';
 import { withV1 } from './upstream.mjs';
 import { errorPayload, normalizePdfCode, upstreamErrorCode } from './errors.mjs';
 import { negotiateLocale, t as translate } from './i18n/index.mjs';
@@ -402,7 +403,7 @@ async function handle(req, res) {
     }
     const started = Date.now();
     try {
-      const r = await fetch(`${withV1(baseUrl)}/models`, {
+      const r = await proxyFetch(`${withV1(baseUrl)}/models`, {
         headers: { Authorization: `Bearer ${apiKey}` },
         signal: AbortSignal.timeout(10_000),
       });
@@ -454,7 +455,7 @@ async function handle(req, res) {
     }
     const started = Date.now();
     try {
-      const r = await fetch(`${withV1(baseUrl)}/tools/search`, {
+      const r = await proxyFetch(`${withV1(baseUrl)}/tools/search`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
         // same shape web_search sends, with the smallest query that stays inside the 1-128 char rule
@@ -857,7 +858,7 @@ async function autoTitle({ conversationId, model, user, answer, locale = 'zh-CN'
       max_output_tokens: 1024,
     };
     debugLog('auto-title', { conversationId, phase: 'request', endpoint, body: requestBody });
-    const res = await fetch(endpoint, {
+    const res = await proxyFetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
       body: JSON.stringify(requestBody),
@@ -1521,7 +1522,7 @@ async function streamTurn({ input, instructions, model, signal, emit, previousRe
   const stopSignal = AbortSignal.any([signal, timeoutSignal]);
   let upstream;
   try {
-    upstream = await fetch(`${withV1(cfg.baseUrl)}/responses`, {
+    upstream = await proxyFetch(`${withV1(cfg.baseUrl)}/responses`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
       body: JSON.stringify(body),

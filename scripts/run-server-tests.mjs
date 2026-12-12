@@ -54,6 +54,7 @@ const TESTS = [
   'test-artifact-tags.mjs',
   'test-artifact-preview.mjs',
   'test-quote-chips.mjs',
+  'test-proxy.mjs',
 ];
 
 function runOne(script) {

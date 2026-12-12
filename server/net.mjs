@@ -8,6 +8,7 @@
  */
 import { isIP } from 'node:net';
 import { lookup as dnsLookup } from 'node:dns/promises';
+import { proxyFetch } from './proxy.mjs';
 
 const REDIRECT_STATUS = new Set([301, 302, 303, 307, 308]);
 const MAX_REDIRECTS = 5;
@@ -175,7 +176,7 @@ export async function assertPublicHttpUrl(raw, { lookup = dnsLookupAll } = {}) {
  * the only check.
  */
 export async function fetchPublic(raw, init = {}, options = {}) {
-  const fetchImpl = options.fetch ?? fetch;
+  const fetchImpl = options.fetch ?? proxyFetch;
   let url = await assertPublicHttpUrl(raw, options);
 
   for (let redirects = 0; ; redirects += 1) {
