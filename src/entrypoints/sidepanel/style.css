@@ -986,9 +986,13 @@ button:disabled {
 /* The answer side (body, errors, thinking placeholder, collapsibles) shifts right by --answer-inset;
    only the action row is exempt — so icon left edges align with the body while the button box stays whole. */
 .msg.assistant > .answer > *:not(.answer-actions),
-.turn > .round,
 .turn > .thinking {
   padding-left: var(--answer-inset);
+}
+
+/* Shift .round itself rather than summary so content-visibility: auto never clips the pill's left edge. */
+.turn > .round {
+  margin-left: calc(var(--answer-inset) - 10px);
 }
 
 .msg.user {
@@ -3204,8 +3208,7 @@ button.quote-btn .icon {
   align-items: center;
   gap: 6px;
   max-width: 100%;
-  margin-left: -4px;
-  padding: 3px 8px 3px 4px;
+  padding: 3px 8px 3px 10px;
   border-radius: 12px;
   cursor: pointer;
   color: var(--md-sys-color-on-surface-variant);
@@ -3254,7 +3257,7 @@ button.quote-btn .icon {
 
 /* Left accent track flush with answer body inset, with zero outer/inner box nesting */
 .round-body {
-  margin: 4px 0 4px 0;
+  margin: 4px 0 4px 10px;
   padding: 2px 0 2px 10px;
   border-left: 2px solid var(--md-sys-color-outline-variant);
 }
