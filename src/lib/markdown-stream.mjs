@@ -22,6 +22,10 @@ function startsMath(trimmed) {
   return markers % 2 === 1;
 }
 
+function startsBracketMath(trimmed) {
+  return trimmed.startsWith('\\[') && !trimmed.includes('\\]');
+}
+
 function isListLike(block) {
   const first = block.split('\n').find((line) => line.trim()) ?? '';
   return LIST_OR_QUOTE.test(first);
@@ -38,7 +42,7 @@ function splitBlocks(stable) {
   const blocks = [];
   let current = [];
   let fence = null;
-  let inMath = false;
+  let mathClose = null;
 
   const flush = () => {
     if (!current.some((line) => line.trim())) {
@@ -58,9 +62,9 @@ function splitBlocks(stable) {
       if (trimmed.startsWith(fence)) fence = null;
       continue;
     }
-    if (inMath) {
+    if (mathClose) {
       current.push(line);
-      if (line.includes('$$')) inMath = false;
+      if (line.includes(mathClose)) mathClose = null;
       continue;
     }
 
@@ -72,7 +76,12 @@ function splitBlocks(stable) {
     }
     if (trimmed.startsWith('$$')) {
       current.push(line);
-      if (startsMath(trimmed)) inMath = true;
+      if (startsMath(trimmed)) mathClose = '$$';
+      continue;
+    }
+    if (trimmed.startsWith('\\[')) {
+      current.push(line);
+      if (startsBracketMath(trimmed)) mathClose = '\\]';
       continue;
     }
     if (!trimmed) {
@@ -202,6 +211,20 @@ function mapOutsideInlineCode(text, transform) {
   return out.join('');
 }
 
+function findClosingEscape(text, from, closeChar, stopOnBlankLine) {
+  let j = from;
+  while (j < text.length) {
+    if (stopOnBlankLine && text[j] === '\n' && text[j + 1] === '\n') return -1;
+    if (text[j] === '\\') {
+      if (text[j + 1] === closeChar) return j;
+      j += 2;
+      continue;
+    }
+    j += 1;
+  }
+  return -1;
+}
+
 function rewriteMathPairs(text) {
   const out = [];
   let last = 0;
@@ -209,6 +232,31 @@ function rewriteMathPairs(text) {
 
   while (i < text.length) {
     if (text[i] === '\\') {
+      if (text[i + 1] === '[') {
+        const close = findClosingEscape(text, i + 2, ']', false);
+        if (close !== -1) {
+          const body = text.slice(i + 2, close).replace(/^\n+|\n+$/g, '');
+          const lineStart = text.lastIndexOf('\n', i - 1) + 1;
+          const leading = !/^ {0,3}$/.test(text.slice(lineStart, i));
+          const trailing = !/^[ \t]*(?:\r?\n|$)/.test(text.slice(close + 2));
+          out.push(text.slice(last, i), leading ? '\n$$\n' : '$$\n', body, '\n$$');
+          last = close + 2;
+          i = close + 2;
+          if (trailing) out.push('\n');
+          continue;
+        }
+      } else if (text[i + 1] === '(') {
+        const close = findClosingEscape(text, i + 2, ')', true);
+        if (close !== -1) {
+          const body = text.slice(i + 2, close).trim();
+          if (body) {
+            out.push(text.slice(last, i), '$', body, '$');
+            last = close + 2;
+            i = close + 2;
+            continue;
+          }
+        }
+      }
       i += 2;
       continue;
     }
@@ -267,7 +315,7 @@ function rewriteMathPairs(text) {
 export function splitStreamingMarkdown(text) {
   let boundary = 0;
   let fence = null;
-  let inMath = false;
+  let mathClose = null;
   let mathStart = 0;
   let pos = 0;
 
@@ -279,15 +327,20 @@ export function splitStreamingMarkdown(text) {
 
     if (fence) {
       if (trimmed.startsWith(fence)) fence = null;
-    } else if (inMath) {
-      if (line.includes('$$')) inMath = false;
+    } else if (mathClose) {
+      if (line.includes(mathClose)) mathClose = null;
     } else {
       const nextFence = fenceAt(trimmed);
       if (nextFence) {
         fence = nextFence;
       } else if (trimmed.startsWith('$$')) {
         if (startsMath(trimmed)) {
-          inMath = true;
+          mathClose = '$$';
+          mathStart = pos - boundary;
+        }
+      } else if (trimmed.startsWith('\\[')) {
+        if (startsBracketMath(trimmed)) {
+          mathClose = '\\]';
           mathStart = pos - boundary;
         }
       } else if (!trimmed) {
@@ -306,6 +359,6 @@ export function splitStreamingMarkdown(text) {
     // well-defined partial block. tailMathStart marks its opener within the tail (-1 when none):
     // the caller hides that region so KaTeX never sees half-written TeX, while safe text before
     // the opener still renders live.
-    tailMathStart: inMath ? mathStart : -1,
+    tailMathStart: mathClose ? mathStart : -1,
   };
 }

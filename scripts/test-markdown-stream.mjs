@@ -68,5 +68,19 @@ normalized(
   "$$u'=\\frac{\\dfrac{1}{1+x}\\cdot x-\\ln(1+x)\\cdot 1}{x^{2}}\n=\\frac{\\dfrac{x}{1+x}-\\ln(1+x)}{x^{2}}$$",
   "$$\nu'=\\frac{\\dfrac{1}{1+x}\\cdot x-\\ln(1+x)\\cdot 1}{x^{2}}\n=\\frac{\\dfrac{x}{1+x}-\\ln(1+x)}{x^{2}}\n$$",
 );
+normalized('bracket display math', '\\[\nx = 1\n\\]', '$$\nx = 1\n$$');
+normalized('single-line bracket display math', '\\[x = 1\\]', '$$\nx = 1\n$$');
+normalized('bracket display math with leading text', '设 \\[x = 1\\]', '设 \n$$\nx = 1\n$$');
+normalized('paren inline math', '两种写法在 \\(-1<x<1\\) 上等价', '两种写法在 $-1<x<1$ 上等价');
+normalized('paren inline math trims inner spaces', 'where \\( x + y \\) holds', 'where $x + y$ holds');
+normalized('bracket math keeps \\\\ line breaks', '\\[\na \\\\\\\\\nb\n\\]', '$$\na \\\\\\\\\nb\n$$');
+normalized('code keeps bracket and paren math', '```tex\n\\[x\\]\n```\nuse `\\(y\\)`', '```tex\n\\[x\\]\n```\nuse `\\(y\\)`');
+
+check(
+  'bracket display math keeps blank lines',
+  'intro\n\n\\[\nx = 1\n\ny = 2\n\\]\n\ntail',
+  ['intro', '\\[\nx = 1\n\ny = 2\n\\]'],
+  'tail',
+);
 
 console.log('markdown-stream: all checks passed');
