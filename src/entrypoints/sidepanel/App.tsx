@@ -201,11 +201,19 @@ export default function App() {
   const [quoteMenu, setQuoteMenu] = useState<{ left: number; top: number; text: string } | null>(null);
 
   const [toast, setToast] = useState<string | null>(null);
+  const [toastFading, setToastFading] = useState(false);
   const toastTimer = useRef<number | null>(null);
+  const toastFadeTimer = useRef<number | null>(null);
   const showToast = useCallback((message: string) => {
     setToast(message);
+    setToastFading(false);
+    if (toastFadeTimer.current != null) window.clearTimeout(toastFadeTimer.current);
     if (toastTimer.current != null) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), 2200);
+    toastFadeTimer.current = window.setTimeout(() => setToastFading(true), 1950);
+    toastTimer.current = window.setTimeout(() => {
+      setToast(null);
+      setToastFading(false);
+    }, 2200);
   }, []);
 
   /** Attachment cards of the composer and of the inline question editor (independent drafts) */
@@ -1617,6 +1625,8 @@ export default function App() {
               page={pageState.page}
               open={showPageText}
               copied={copied}
+              mathClickAction={settings?.mathClickAction}
+              showToast={showToast}
               onToggle={() => {
                 setQuoteMenu(null);
                 setShowPageText((v) => !v);
@@ -1903,6 +1913,8 @@ export default function App() {
                               text={m.content}
                               baseUrl={page?.url}
                               onQuoteMath={insertQuoteChip}
+                              mathClickAction={settings?.mathClickAction}
+                              showToast={showToast}
                               artifacts={settings && conversationId
                                 ? { settings, conversationId, showToast, quoteFile: insertFileChip }
                                 : undefined}
@@ -2052,7 +2064,7 @@ export default function App() {
       {preview && <ImageLightbox target={preview} onClose={closePreview} />}
 
       {toast && (
-        <div className="toast" role="status">
+        <div className={`toast${toastFading ? ' is-fading' : ''}`} role="status">
           {toast}
         </div>
       )}

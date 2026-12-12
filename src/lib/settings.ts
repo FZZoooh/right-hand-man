@@ -7,6 +7,9 @@ export type FontSize = 'small' | 'normal' | 'large' | 'xlarge';
 /** UI theme; auto follows the OS color scheme, light/dark force it */
 export type ThemePreference = 'auto' | 'light' | 'dark';
 
+/** Formula click behavior: popup opens the preview/action menu; direct copies on left-click and quotes on right-click */
+export type MathClickAction = 'popup' | 'direct';
+
 export interface Settings {
   /** Local backend address, e.g. http://127.0.0.1:8787 */
   backendUrl: string;
@@ -23,6 +26,8 @@ export interface Settings {
   /** A plain-text paste of at least pasteAsFileBytes (UTF-8) becomes a .txt attachment instead of text */
   pasteAsFile: boolean;
   pasteAsFileBytes: number;
+  /** How clicking a rendered LaTeX formula behaves */
+  mathClickAction: MathClickAction;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -34,6 +39,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fontSize: 'normal',
   pasteAsFile: true,
   pasteAsFileBytes: 10000,
+  mathClickAction: 'popup',
 };
 
 export function validPasteBytes(n: unknown): n is number {
@@ -56,13 +62,21 @@ function pick(raw: Partial<Settings> | undefined): Settings {
     fontSize: fontSize === 'small' || fontSize === 'large' || fontSize === 'xlarge' ? fontSize : 'normal',
     pasteAsFile: raw?.pasteAsFile !== false,
     pasteAsFileBytes: validPasteBytes(pasteBytes) ? pasteBytes : DEFAULT_SETTINGS.pasteAsFileBytes,
+    mathClickAction: raw?.mathClickAction === 'direct' ? 'direct' : 'popup',
   };
 }
 
 export async function loadSettings(): Promise<Settings> {
   const stored = await browser.storage.local.get([KEY, LEGACY_KEY]);
   const current = stored[KEY] as Partial<Settings> | undefined;
-  if (current) return pick(current);
+  if (current) {
+    const picked = pick(current);
+    // Auto-migrate existing v2 settings that predate mathClickAction
+    if (current.mathClickAction !== 'popup' && current.mathClickAction !== 'direct') {
+      await saveSettings(picked);
+    }
+    return picked;
+  }
 
   // Migrate from P1: keep the URL, hand model and key to the backend
   const legacy = stored[LEGACY_KEY] as { baseUrl?: string } | undefined;

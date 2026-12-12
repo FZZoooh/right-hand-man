@@ -21,6 +21,7 @@ import { splitStreamingMarkdown, normalizeDisplayMath } from '@/lib/markdown-str
 import { t } from '@/lib/i18n';
 import { remarkArtifactTags, splitArtifactMarkdown } from '@/lib/artifact-tags.mjs';
 import type { ArtifactContext } from '@/lib/artifacts';
+import type { MathClickAction } from '@/lib/settings';
 import { ArtifactCard } from './ArtifactCard';
 import { IconCheck, IconClose, IconCopy, IconQuote } from './icons';
 
@@ -257,6 +258,23 @@ const MarkdownBlock = memo(function MarkdownBlock({ text, artifacts = false }: {
 
 type MathPopup = { latex: string; display: boolean };
 
+function readMathTarget(e: ReactMouseEvent<HTMLDivElement>): MathPopup | null {
+  const target = e.target as HTMLElement | null;
+  const katexEl = target?.closest('.katex');
+  if (!katexEl || !e.currentTarget.contains(katexEl)) return null;
+  // rehype-katex keeps the original source in the MathML annotation, so no second parser is needed.
+  const latex = katexEl.querySelector('annotation[encoding="application/x-tex"]')?.textContent?.trim();
+  if (!latex) return null;
+  return { latex, display: Boolean(katexEl.closest('.katex-display')) };
+}
+
+function formatMathQuote(math: MathPopup): string {
+  // Keep the delimiters as the math marker: editorDom turns this into a Unicode chip label and
+  // stores the original LaTeX in a <pageask-quote> chip; the backend converts stored chips to
+  // Markdown blockquotes when building the request.
+  return (math.display ? '$$' : '$') + math.latex + (math.display ? '$$' : '$');
+}
+
 /**
  * Renders a Markdown block (GFM tables, LaTeX math).
  * While streaming, completed blocks are memoized; the unfinished tail is re-parsed on every 50ms
@@ -267,6 +285,8 @@ export const MarkdownView = memo(function MarkdownView({
   text,
   baseUrl,
   onQuoteMath,
+  mathClickAction = 'popup',
+  showToast,
   artifacts,
 }: {
   text: string;
@@ -274,6 +294,10 @@ export const MarkdownView = memo(function MarkdownView({
   baseUrl?: string;
   /** Insert a formula quote; the source keeps its `$…$` delimiters and the chip shows Unicode */
   onQuoteMath?: (source: string) => void;
+  /** Formula click behavior: popup opens the preview/action menu; direct copies on left-click and quotes on right-click */
+  mathClickAction?: MathClickAction;
+  /** Toast feedback for direct-copy mode */
+  showToast?: (message: string) => void;
   /** Supply only for assistant answers; protocol tags elsewhere remain ordinary Markdown. */
   artifacts?: ArtifactContext;
 }) {
@@ -342,17 +366,33 @@ export const MarkdownView = memo(function MarkdownView({
     };
   }, [popup, closePopup]);
 
+  useEffect(() => {
+    if (mathClickAction === 'direct' && popup) closePopup();
+  }, [mathClickAction, popup, closePopup]);
+
   const onMathClick = (e: ReactMouseEvent<HTMLDivElement>) => {
-    // A double-click selects a word inside the formula; it must not flash the popup open.
+    // A double-click selects a word inside the formula; it must not flash the popup open or copy.
     if (e.detail > 1) return;
-    const target = e.target as HTMLElement | null;
-    const katexEl = target?.closest('.katex');
-    if (!katexEl || !e.currentTarget.contains(katexEl)) return;
-    // rehype-katex keeps the original source in the MathML annotation, so no second parser is needed.
-    const latex = katexEl.querySelector('annotation[encoding="application/x-tex"]')?.textContent?.trim();
-    if (!latex) return;
+    const math = readMathTarget(e);
+    if (!math) return;
+    if (mathClickAction === 'direct') {
+      void navigator.clipboard.writeText(math.latex).then(
+        () => showToast?.(t('math.copied')),
+        () => showToast?.(t('answer.copyFailed')),
+      );
+      return;
+    }
     setCopied(false);
-    setPopup({ latex, display: Boolean(katexEl.closest('.katex-display')) });
+    setPopup(math);
+  };
+
+  const onMathContextMenu = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (mathClickAction !== 'direct' || !onQuoteMath) return;
+    const math = readMathTarget(e);
+    if (!math) return;
+    e.preventDefault();
+    e.stopPropagation();
+    onQuoteMath(formatMathQuote(math));
   };
 
   const copyLatex = () => {
@@ -376,10 +416,7 @@ export const MarkdownView = memo(function MarkdownView({
 
   const quoteLatex = () => {
     if (!popup) return;
-    // Keep the delimiters as the math marker: editorDom turns this into a Unicode chip label and
-    // stores the original LaTeX in a <pageask-quote> chip; the backend converts stored chips to
-    // Markdown blockquotes when building the request.
-    const source = (popup.display ? '$$' : '$') + popup.latex + (popup.display ? '$$' : '$');
+    const source = formatMathQuote(popup);
     closePopup();
     onQuoteMath?.(source);
   };
@@ -402,7 +439,7 @@ export const MarkdownView = memo(function MarkdownView({
   return (
     <BaseUrlContext.Provider value={baseUrl}>
       <ArtifactRenderContext.Provider value={artifactContext}>
-        <div className="md" onClick={onMathClick}>
+        <div className="md" onClick={onMathClick} onContextMenu={onMathContextMenu}>
           {split.blocks.map((block, index) => (
             <MarkdownBlock key={index} text={block} artifacts={artifactsEnabled} />
           ))}

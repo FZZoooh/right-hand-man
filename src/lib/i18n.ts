@@ -301,6 +301,9 @@ export const zhCN = {
   'settings.fontSizeNormal': '标准',
   'settings.fontSizeLarge': '大',
   'settings.fontSizeXLarge': '特大',
+  'settings.mathClickAction': '公式点击行为',
+  'settings.mathClickPopup': '打开菜单',
+  'settings.mathClickDirect': '左键复制 / 右键引用',
 
   // 右键菜单
   'menu.askThisPage': '询问 RightHandMan',

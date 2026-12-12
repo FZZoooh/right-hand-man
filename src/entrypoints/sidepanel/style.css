@@ -3380,4 +3380,10 @@ button.quote-btn .icon {
   overflow-wrap: anywhere;
   box-shadow: var(--md-elevation-3);
   pointer-events: none;
+  opacity: 1;
+  transition: opacity 250ms ease;
+}
+
+.toast.is-fading {
+  opacity: 0;
 }

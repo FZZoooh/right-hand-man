@@ -3,14 +3,17 @@ import { createPortal } from 'react-dom';
 import { IconArtifactFile, IconClose, IconDownload, IconQuote } from './icons';
 import { buildArtifactPreview, fetchArtifact, type ArtifactContext, type ArtifactPreviewContent } from '@/lib/artifacts';
 import { t } from '@/lib/i18n';
+import type { MathClickAction } from '@/lib/settings';
 
 // Defer the dependency to avoid a Card -> MarkdownView -> Card import cycle.
 const MarkdownPreview = lazy(() => import('./MarkdownView').then(({ MarkdownView }) => ({ default: MarkdownView })));
 
-function ArtifactPreview({ name, content, restoreFocus, onClose }: {
+function ArtifactPreview({ name, content, restoreFocus, mathClickAction, showToast, onClose }: {
   name: string;
   content: ArtifactPreviewContent;
   restoreFocus: HTMLElement | null;
+  mathClickAction: MathClickAction;
+  showToast: (message: string) => void;
   onClose: () => void;
 }) {
   const titleId = useId();
@@ -109,7 +112,7 @@ function ArtifactPreview({ name, content, restoreFocus, onClose }: {
           >
             {content.kind === 'markdown' && (
               <Suspense fallback={<div className="artifact-preview-notice">{t('artifact.loading')}</div>}>
-                <MarkdownPreview text={content.source} />
+                <MarkdownPreview text={content.source} mathClickAction={mathClickAction} showToast={showToast} />
               </Suspense>
             )}
             {content.kind === 'code' && (
@@ -286,7 +289,14 @@ export const ArtifactCard = memo(function ArtifactCard({ name, artifacts }: { na
         </div>
       </div>
       {preview?.key === fileKey && (
-        <ArtifactPreview name={name} content={preview.content} restoreFocus={openerRef.current} onClose={closePreview} />
+        <ArtifactPreview
+          name={name}
+          content={preview.content}
+          restoreFocus={openerRef.current}
+          mathClickAction={settings.mathClickAction}
+          showToast={showToast}
+          onClose={closePreview}
+        />
       )}
     </div>
   );

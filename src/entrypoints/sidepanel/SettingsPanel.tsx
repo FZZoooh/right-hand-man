@@ -7,6 +7,7 @@ import {
   saveSettings,
   validPasteBytes,
   type FontSize,
+  type MathClickAction,
   type Settings,
   type ThemePreference,
 } from '@/lib/settings';
@@ -53,6 +54,11 @@ const LOCALE_OPTIONS: Array<{ value: LocalePreference; labelKey: 'settings.langu
   { value: 'auto', labelKey: 'settings.languageAuto' },
   { value: 'zh-CN', labelKey: 'settings.languageZh' },
   { value: 'en-US', labelKey: 'settings.languageEn' },
+];
+
+const MATH_CLICK_OPTIONS: Array<{ value: MathClickAction; labelKey: 'settings.mathClickPopup' | 'settings.mathClickDirect' }> = [
+  { value: 'popup', labelKey: 'settings.mathClickPopup' },
+  { value: 'direct', labelKey: 'settings.mathClickDirect' },
 ];
 
 function M3SwitchRow({
@@ -112,6 +118,7 @@ export function SettingsPanel({ value, onDone, showToast }: Props) {
       fontSize: draft.fontSize,
       pasteAsFile: draft.pasteAsFile,
       pasteAsFileBytes: pasteBytesOk ? pasteBytes : value.pasteAsFileBytes,
+      mathClickAction: draft.mathClickAction,
     };
   };
 
@@ -229,6 +236,23 @@ export function SettingsPanel({ value, onDone, showToast }: Props) {
             checked={draft.verbose}
             onChange={(checked) => patch({ verbose: checked })}
           />
+
+          <div className="field">
+            <span>{t('settings.mathClickAction')}</span>
+            <div className="m3-btn-group" role="group" aria-label={t('settings.mathClickAction')}>
+              {MATH_CLICK_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className="m3-group-btn"
+                  aria-pressed={draft.mathClickAction === opt.value}
+                  onClick={() => patch({ mathClickAction: opt.value })}
+                >
+                  {t(opt.labelKey)}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
         <div className="settings-section">

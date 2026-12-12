@@ -4,18 +4,21 @@ import { IconArrowBack, IconCheck, IconChevron, IconCopy } from '@/components/ic
 import { estimateTokens, type ExtractedPage } from '@/lib/extract';
 import { getLocale, t } from '@/lib/i18n';
 import { replaceInlineImages } from '@/lib/image-ref.mjs';
+import type { MathClickAction } from '@/lib/settings';
 
 interface PageCardProps {
   page: ExtractedPage;
   open: boolean;
   copied: boolean;
+  mathClickAction?: MathClickAction;
+  showToast?: (message: string) => void;
   onToggle: () => void;
   onClose: () => void;
   onCopy: (text: string) => void;
 }
 
 /** Flat edge-to-edge page context bar + full-bleed readable text view when expanded */
-export function PageCard({ page, open, copied, onToggle, onClose, onCopy }: PageCardProps) {
+export function PageCard({ page, open, copied, mathClickAction, showToast, onToggle, onClose, onCopy }: PageCardProps) {
   // The preview and the copy button show what the model actually reads: inline base64 images become
   // base64_encoded_image:// references (src/lib/image-ref.mjs), so one image cannot swamp the card,
   // and the char/token counts describe the text read_page returns rather than the raw data URLs.
@@ -94,7 +97,7 @@ export function PageCard({ page, open, copied, onToggle, onClose, onCopy }: Page
           </div>
           <div className="page-reader-body" tabIndex={0}>
             {text.trim() ? (
-              <MarkdownView text={text} baseUrl={page.url} />
+              <MarkdownView text={text} baseUrl={page.url} mathClickAction={mathClickAction} showToast={showToast} />
             ) : (
               <div className="page-reader-empty">{t('page.text.empty')}</div>
             )}

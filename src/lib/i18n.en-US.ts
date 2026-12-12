@@ -299,6 +299,9 @@ export const enUS = {
   'settings.fontSizeNormal': 'Default',
   'settings.fontSizeLarge': 'Large',
   'settings.fontSizeXLarge': 'XL',
+  'settings.mathClickAction': 'Formula click',
+  'settings.mathClickPopup': 'Open menu',
+  'settings.mathClickDirect': 'Left copy / Right quote',
 
   // Context menu
   'menu.askThisPage': 'Ask RightHandMan',
