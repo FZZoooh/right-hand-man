@@ -2,15 +2,23 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { MarkdownView } from '@/components/MarkdownView';
 import {
   IconArrowDown,
+  IconChat,
   IconCheck,
+  IconCheckCircle,
+  IconClose,
   IconCopy,
   IconEdit,
+  IconError,
+  IconExclamation,
   IconHistory,
   IconNewChat,
   IconQuote,
   IconQuoteMark,
   IconReload,
   IconSettings,
+  IconSparkle,
+  M3HeroEmblem,
+  M3LoadingIndicator,
 } from '@/components/icons';
 import {
   getConversation,
@@ -84,7 +92,7 @@ const MAX_BOX_H = 156;
 /** Single-line editor height (22px line + 2×6px padding); must match .editor in style.css */
 const SINGLE_LINE_H = 34;
 /** Extra left inset of the editor in one-row mode, where "+" sits beside it (.box vs .box.multi padding) */
-const SINGLE_ROW_INSET = 30;
+const SINGLE_ROW_INSET = 32;
 /** Messages per history page; the backend clamps to 500 */
 const HISTORY_PAGE_SIZE = 200;
 
@@ -159,7 +167,7 @@ function renderUserText(content: string) {
       // Same display rule as the composer chip: first line only, Unicode for formulas. The full
       // quote stays in the stored message; only the bubble rendering is shortened.
       return (
-        <span className="bubble-q" key={i}>
+        <span className="bubble-q" data-quote-file={m[1] === 'pageask-file' ? '1' : undefined} key={i}>
           <span className="bubble-q-text">{quoteChipLabel(text)}</span>
         </span>
       );
@@ -172,14 +180,13 @@ export default function App() {
   const [showPageText, setShowPageText] = useState(false);
   const [copied, setCopied] = useState(false);
   const [settings, setSettings] = useState<Settings | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<'chat' | 'history' | 'settings'>('chat');
   /** Set when the backend just generated the title: runs the left-to-right fade once, not on history loads */
   const [titlePulse, setTitlePulse] = useState(false);
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [conversations, setConversations] = useState<ConversationMeta[]>([]);
-  const [historyOpen, setHistoryOpen] = useState(false);
   /** Banner above the list when loading history / switching conversations fails; never replaces messages */
   const [loadError, setLoadError] = useState<string | null>(null);
   const [historyHasMore, setHistoryHasMore] = useState(false);
@@ -216,10 +223,10 @@ export default function App() {
   const composerTransitionRef = useRef<{ height: number; backdrop: number } | null>(null);
   const composerExpandingRef = useRef(false);
   const composerModeFromRef = useRef<number | null>(null);
-  // On the .hd-area wrapper, not <header> itself: the wrapper is the offsetParent of the floating
-  // panels and its offsetTop/offsetHeight equal the header's (absolute panels add no height),
-  // while <header>.parentElement would now be the wrapper instead of .app.
-  const headerRef = useRef<HTMLDivElement | null>(null);
+  // Main stage below the top tab bar: owns the chat pane's viewport bounds for expanded composer.
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const chatPaneRef = useRef<HTMLDivElement | null>(null);
+  const composerRef = useRef<HTMLDivElement | null>(null);
   const [composerSpace, setComposerSpace] = useState({ height: 0, width: 0 });
   const requestComposerExpanded = useCallback((next: boolean) => {
     if (next === composerExpandedRef.current) return;
@@ -230,8 +237,6 @@ export default function App() {
       height: box.getBoundingClientRect().height,
       backdrop: Number(composer.style.getPropertyValue('--composer-backdrop')),
     };
-    // Keep the list's viewport unchanged while the editor floats above it.
-    if (next && !composer.style.height) composer.style.height = `${composer.getBoundingClientRect().height}px`;
     composerExpandingRef.current = true;
     composerExpandedRef.current = next;
     setComposerFloating(true);
@@ -312,15 +317,17 @@ export default function App() {
     [],
   );
 
-  const toggleHistory = useCallback(() => {
-    requestComposerExpanded(false);
-    // Both panels are overlays at the same anchor — keep them mutually exclusive.
-    setSettingsOpen(false);
-    const next = !historyOpen;
-    setHistoryOpen(next);
-    // Opening the panel is also a retry: a backend that was down when the tab loaded may be back now.
-    if (next && pageUrl && settings) void refreshConversations(pageUrl, settings);
-  }, [historyOpen, pageUrl, settings, refreshConversations, requestComposerExpanded]);
+  const selectTab = useCallback(
+    (next: 'chat' | 'history' | 'settings') => {
+      requestComposerExpanded(false);
+      setQuoteMenu(null);
+      setShowPageText(false);
+      setActiveTab(next);
+      // Opening the History tab is also a retry: a backend that was down on tab load may be back now.
+      if (next === 'history' && pageUrl && settings) void refreshConversations(pageUrl, settings);
+    },
+    [pageUrl, settings, refreshConversations, requestComposerExpanded],
+  );
 
   /* ---------------- Page loading ---------------- */
 
@@ -492,7 +499,8 @@ export default function App() {
       // page change.
       setConversationId(null);
       setMessages([]);
-      setHistoryOpen(false);
+      setConversations([]);
+      setActiveTab((cur) => (cur === 'history' ? 'chat' : cur));
       setLoadError(null);
       setHistoryHasMore(false);
       setHistoryBefore(null);
@@ -510,7 +518,7 @@ export default function App() {
     let cancelled = false;
     setConversationId(null);
     setMessages([]);
-    setHistoryOpen(false);
+    setActiveTab((cur) => (cur === 'history' ? 'chat' : cur));
     setLoadError(null);
     setHistoryHasMore(false);
     setHistoryBefore(null);
@@ -580,7 +588,7 @@ export default function App() {
     prepareSend,
     conversationAssigned,
     clearCenterLock,
-    syncContentHeight,
+    syncBottomDock,
     refreshScrollBtn,
     scrollTo,
     scrollToBottom,
@@ -1180,7 +1188,8 @@ export default function App() {
     saveNewChatUrl(pageUrl);
     setConversationId(null);
     setMessages([]);
-    setHistoryOpen(false);
+    setShowPageText(false);
+    setActiveTab('chat');
     setLoadError(null);
     setHistoryHasMore(false);
     setHistoryBefore(null);
@@ -1189,7 +1198,7 @@ export default function App() {
 
   const openConversation = async (id: string) => {
     if (!settings || busy || id === conversationId) {
-      setHistoryOpen(false);
+      setActiveTab('chat');
       return;
     }
     suppressedResumeUrl.current = null;
@@ -1219,12 +1228,12 @@ export default function App() {
       setHistoryHasMore(conv.hasMore === true);
       setHistoryBefore(conv.nextBefore ?? null);
       setLoadingEarlier(false);
-      setHistoryOpen(false);
+      setActiveTab('chat');
       followBottom();
     } catch (err) {
       if (mine !== loadSeqRef.current) return;
       // On failure keep the conversation and only show a banner; never replace the list with an error bubble
-      setHistoryOpen(false);
+      setActiveTab('chat');
       setLoadError(t('error.historyLoad', { message: errText(err) }));
     }
   };
@@ -1396,112 +1405,40 @@ export default function App() {
     return () => document.removeEventListener('selectionchange', onSel);
   }, []);
   useLayoutEffect(() => {
-    const header = headerRef.current;
-    const app = header?.closest<HTMLElement>('.app') ?? null;
-    if (!header || !app) return;
+    const stage = stageRef.current;
+    if (!stage) return;
     const measure = () => {
-      // The floating overlay must start at the header's bottom edge, not 8px below: the page card
-      // (and the error card) start right at header-bottom + gap, and fractional header heights
-      // let their top border peek out above the backdrop as a hairline. The backdrop paints the
-      // gap strip in the same --bg as the body, so extending it is seamless. The 8px standoff
-      // still applies to the expanded box itself via composerSpace below.
-      const headerBottom = header.offsetTop + header.offsetHeight;
-      app.style.setProperty('--composer-top', `${headerBottom}px`);
-      const height = Math.max(0, app.clientHeight - headerBottom - 8 - 12);
-      const width = app.clientWidth;
-      setComposerSpace((prev) => prev.height === height && prev.width === width ? prev : { height, width });
+      const height = Math.max(0, stage.clientHeight - 8 - 14);
+      const width = stage.clientWidth;
+      setComposerSpace((prev) => (prev.height === height && prev.width === width ? prev : { height, width }));
     };
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(app);
-    observer.observe(header);
+    observer.observe(stage);
     return () => observer.disconnect();
   }, []);
 
-  // The page card / page-failure card floats above the conversation; an open dropdown panel pushes
-  // it down. Two measurements drive the layout: the dropdown strip's height and the card's
-  // collapsed height (the expanded page-text preview is an overlay the user deliberately opened,
-  // so it does not grow the reservation). The card sits a fixed gap below the panel and the list
-  // reserves dropH + cardH + 8 of top padding, so the header → panel → card → message chain keeps
-  // its gaps and nothing is hidden at scroll top.
-  const pageFloatRef = useRef<HTMLDivElement | null>(null);
-  const dropRef = useRef<HTMLDivElement | null>(null);
-  const showPageTextRef = useRef(false);
-  showPageTextRef.current = showPageText;
-  const cardHRef = useRef(0);
-  const reserveRef = useRef(0);
+  // Sync the overlaid composer's docked height to CSS (--composer-dock) so the list bottom
+  // padding, fade scrim, and jump-to-bottom button track multi-line growth and selection hints.
+  // Writing --composer-dock does not resize .composer or .list's border-box, so no RO loop occurs.
   useLayoutEffect(() => {
-    const list = listRef.current;
-    if (!list) return;
-    const apply = () => {
-      const cardEl = pageFloatRef.current;
-      const dropH = dropRef.current?.offsetHeight ?? 0;
-      if (cardEl && !showPageTextRef.current) cardHRef.current = cardEl.offsetHeight;
-      const cardH = cardEl ? cardHRef.current : 0;
-      const pad = cardH > 0 ? dropH + cardH + 8 : 0;
-      const grow = pad - reserveRef.current;
-      reserveRef.current = pad;
-      // Capture before the padding write: shrinking the reserve can clamp scrollTop once the
-      // smaller scrollHeight lands, and the shrink compensation needs the pre-change value.
-      const prevTop = list.scrollTop;
-      list.style.paddingTop = pad > 0 ? `${Math.round(pad)}px` : '';
-      if (cardEl) cardEl.style.top = `${Math.round(dropH)}px`;
-      syncContentHeight();
-      // The card travels with the menu at its fixed spacing. During the strip's 140ms height
-      // expansion (see the openPanel effect below) this runs per frame — the ResizeObserver fires
-      // on every animated height step — so the card and the reserved padding stay glued to the
-      // strip's visible edge and no painted frame shows the panel up before the content made room.
-      // Scroll by the full growth whenever the list is scrolled past its top, so the reading
-      // content stays put and the panel reads as a floating overlay; at the very top stay at 0 so
-      // the growth pushes the content down instead. Capping the compensation at the current
-      // scrollTop (an earlier min(grow, scrollTop)) under-corrects mid-scroll positions and the
-      // text visibly drifts while the panel expands. Grow reads scrollTop after the padding write —
-      // growth never clamps, and the target only fits the already-grown scroll range; shrink uses
-      // the pre-write value because the browser clamps scrollTop only after the new layout lands,
-      // and compensating from the clamped value would double-subtract.
-      if (grow > 0) {
-        if (list.scrollTop > 0) scrollTo(list, list.scrollTop + grow);
-      } else if (grow < 0 && prevTop > 0) {
-        scrollTo(list, prevTop + grow);
-      }
-      refreshScrollBtn(list);
+    const composer = composerRef.current;
+    const pane = chatPaneRef.current;
+    if (!composer || !pane) return;
+    let last = 0;
+    const sync = () => {
+      if (composerExpandedRef.current || composer.classList.contains('floating')) return;
+      const next = Math.round(composer.getBoundingClientRect().height);
+      if (next <= 0 || next === last) return;
+      last = next;
+      pane.style.setProperty('--composer-dock', `${next}px`);
+      syncBottomDock();
     };
-    apply();
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(apply);
-    if (dropRef.current) ro.observe(dropRef.current);
-    if (pageFloatRef.current) ro.observe(pageFloatRef.current);
-    return () => ro.disconnect();
-    // settingsOpen/historyOpen swap the dropdown panel; pageState/verbose remount the card;
-    // showPageText toggles the overlay preview (the reservation keeps the collapsed height).
-  }, [settingsOpen, historyOpen, pageState, verbose, showPageText, scrollTo, syncContentHeight, refreshScrollBtn]);
-
-  // The dropdown reveals by growing the strip's height from 0 — never by fading: a translucent
-  // panel lets the conversation behind it flash through, and a full-height mount would make the
-  // page card jump before the panel is even visible. The strip stays fully opaque the whole time
-  // while overflow clipping reveals it top-down, and the ResizeObserver above re-applies the card
-  // offset and the list padding on every animated frame, so the card rides the same growth.
-  // Open-only: closing still unmounts instantly.
-  const openPanel = settingsOpen ? 'settings' : historyOpen ? 'history' : null;
-  const prevPanelRef = useRef<string | null>(null);
-  useLayoutEffect(() => {
-    const prev = prevPanelRef.current;
-    prevPanelRef.current = openPanel;
-    const el = dropRef.current;
-    if (!openPanel || prev === openPanel || !el || typeof el.animate !== 'function') return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const height = el.scrollHeight;
-    if (height <= 0) return;
-    el.animate(
-      [
-        { height: '0px', overflow: 'hidden' },
-        { height: `${height}px`, overflow: 'hidden' },
-      ],
-      // Same 140ms easeOutExpo the old fade used: front-loads the motion so the expand reads in a
-      // single frame yet lands without a hard stop.
-      { duration: 140, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
-    );
-  }, [openPanel]);
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(composer);
+    return () => observer.disconnect();
+  }, [syncBottomDock]);
 
   // Measure natural text height before applying flex fill or interpolating the whole box. Expanded
   // mode never auto-collapses on short text — the button, send, and leaving the page collapse it.
@@ -1565,7 +1502,6 @@ export default function App() {
       el.scrollTop = scrollTop;
       composer.style.setProperty('--composer-backdrop', composerExpanded ? '1' : '0');
       if (!composerExpanded && composerFloating) {
-        composer.style.height = '';
         setComposerFloating(false);
       }
     };
@@ -1605,116 +1541,110 @@ export default function App() {
 
   return (
     <div className="app">
-      {/* The header stays in flow; the settings/history panels below drop as absolute overlays
-          (anchored to this wrapper's bottom edge), so opening them never squeezes the list. */}
-      <div ref={headerRef} className="hd-area">
-      <header className="hd">
-        {/* Top left: current conversation title (auto-title writes it after the first answer; blank until then) */}
-        <div className={`hd-title${titlePulse ? " in" : ""}`} title={currentTitle} onAnimationEnd={() => setTitlePulse(false)}>
-          {currentTitle}
-        </div>
-        <div className="hd-right">
-          {/* Icon-only buttons: the accessible name comes from aria-label, the hover tooltip from title */}
+      {/* Top 3-tab navigation bar + compact utility actions */}
+      <header className="topbar">
+        <div className="m3-tabs" role="tablist">
           <button
+            id="tab-chat"
+            type="button"
+            role="tab"
+            className="m3-tab"
+            aria-selected={activeTab === 'chat'}
+            onClick={() => selectTab('chat')}
+          >
+            <IconChat filled={activeTab === 'chat'} />
+            <span>{t('header.chat')}</span>
+          </button>
+          <button
+            id="tab-history"
+            type="button"
+            role="tab"
+            className="m3-tab"
+            aria-selected={activeTab === 'history'}
+            disabled={busy}
+            title={t('header.history.title')}
+            onClick={() => selectTab('history')}
+          >
+            <IconHistory filled={activeTab === 'history'} />
+            <span>{t('header.history')}</span>
+            {conversations.length > 0 && <span className="tab-badge">{conversations.length}</span>}
+          </button>
+          <button
+            id="tab-settings"
+            type="button"
+            role="tab"
+            className="m3-tab"
+            aria-selected={activeTab === 'settings'}
+            title={t('header.settings.title')}
+            onClick={() => selectTab('settings')}
+          >
+            <IconSettings filled={activeTab === 'settings'} />
+            <span>{t('header.settings')}</span>
+          </button>
+        </div>
+        <div className="topbar-actions">
+          <button
+            type="button"
             className="ghost hd-btn"
             onClick={newConversation}
-            disabled={busy || messages.length === 0}
+            disabled={busy || (activeTab === 'chat' && messages.length === 0)}
             title={t('header.newChat.title')}
             aria-label={t('header.newChat')}
           >
             <IconNewChat />
           </button>
           <button
-            className={`ghost hd-btn ${historyOpen ? 'on' : ''}`}
-            onClick={toggleHistory}
-            disabled={!pageUrl || busy}
-            title={t('header.history.title')}
-            aria-label={t('header.history')}
-          >
-            <IconHistory />
-            {conversations.length > 0 && <span className="hd-badge">{conversations.length}</span>}
-          </button>
-          <button
-            className={`ghost hd-btn ${settingsOpen ? 'on' : ''}`}
-            onClick={() => {
-              requestComposerExpanded(false);
-              // Both panels are overlays at the same anchor — keep them mutually exclusive.
-              setHistoryOpen(false);
-              setSettingsOpen((v) => !v);
-            }}
-            title={t('header.settings.title')}
-            aria-label={t('header.settings')}
-          >
-            <IconSettings />
-          </button>
-          <button
+            type="button"
             className="ghost hd-btn"
             onClick={() => void load()}
             disabled={pageState.kind === 'loading'}
             title={t('header.reload')}
             aria-label={t('header.reload')}
           >
-            {/* The `…` placeholder survives the iconization: it still says "reading" without text labels */}
-            {pageState.kind === 'loading' ? '…' : <IconReload />}
+            {pageState.kind === 'loading' ? <M3LoadingIndicator size={16} /> : <IconReload />}
           </button>
         </div>
       </header>
 
-      {/* Panels drop as one strip anchored under the header; its height (= the open panel) sets
-          the page card's offset and the list's reserved top space (see the layout effect on
-          dropRef/pageFloatRef). */}
-      <div ref={dropRef} className="hd-drop">
-        {settingsOpen && settings && (
-          <SettingsPanel
-            value={settings}
-            showToast={showToast}
-            onDone={(next) => {
-              setLocale(resolveLocale(next.locale));
-              setSettings(next);
-              setSettingsOpen(false);
-            }}
-            onClose={() => setSettingsOpen(false)}
-          />
-        )}
+      <div ref={stageRef} className="main-stage">
+        {/* Keep the chat pane mounted with visibility: hidden on other tabs so the uncontrolled
+            contenteditable draft and list scroll position survive tab switches cleanly. */}
+        <div
+          ref={chatPaneRef}
+          className={`chat-pane${activeTab !== 'chat' ? ' is-hidden' : ''}`}
+          role="tabpanel"
+          aria-labelledby="tab-chat"
+          aria-hidden={activeTab !== 'chat' || undefined}
+        >
+          {pageState.kind === 'ready' && verbose && (
+            <PageCard
+              page={pageState.page}
+              open={showPageText}
+              copied={copied}
+              onToggle={() => {
+                setQuoteMenu(null);
+                setShowPageText((v) => !v);
+              }}
+              onClose={() => setShowPageText(false)}
+              onCopy={(text) => void handleCopy(text)}
+            />
+          )}
 
-        {historyOpen && (
-          <HistoryPanel
-            conversations={conversations}
-            conversationId={conversationId}
-            busy={busy}
-            onOpen={(id) => void openConversation(id)}
-            onDelete={(id) => void removeConversation(id)}
-          />
-        )}
-      </div>
-      </div>
+          {pageState.kind === 'failed' && (
+            <section className="page-error">
+              <div className="error-head">
+                <span className="error-badge" aria-hidden="true">
+                  <IconExclamation />
+                </span>
+                <div className="card-title">{t('page.failure.title')}</div>
+              </div>
+              <p>{t(REASON_HINT[pageState.failure.reason])}</p>
+              <pre className="raw">{pageState.failure.message}</pre>
+            </section>
+          )}
 
-      {/* Conversation area */}
-      <div className="list-wrap">
-      {/* Page card and page-failure card float above the conversation; the list reserves the
-          collapsed card's height as top padding so nothing is hidden behind it at scroll top */}
-      {pageState.kind === 'ready' && verbose && (
-        <div className="page-float" ref={pageFloatRef}>
-          <PageCard
-            page={pageState.page}
-            open={showPageText}
-            copied={copied}
-            onToggle={() => setShowPageText((v) => !v)}
-            onCopy={(text) => void handleCopy(text)}
-          />
-        </div>
-      )}
-
-      {pageState.kind === 'failed' && (
-        <div className="page-float" ref={pageFloatRef}>
-          <section className="card error">
-            <div className="card-title">{t('page.failure.title')}</div>
-            <p>{t(REASON_HINT[pageState.failure.reason])}</p>
-            <pre className="raw">{pageState.failure.message}</pre>
-          </section>
-        </div>
-      )}
-
+          {/* Conversation area */}
+          <div className="list-wrap">
       <div
         className="list"
         ref={listRef}
@@ -1735,31 +1665,54 @@ export default function App() {
               aria-label={t('action.dismiss')}
               onClick={() => setLoadError(null)}
             >
-              ×
+              <IconClose />
             </button>
+          </div>
+        )}
+        {currentTitle && messages.length > 0 && (
+          <div
+            className={`chat-title-bar${titlePulse ? ' in' : ''}`}
+            title={currentTitle}
+            onAnimationEnd={() => setTitlePulse(false)}
+          >
+            {currentTitle}
           </div>
         )}
         {messages.length === 0 && (
           <div className="empty">
-            <p className="muted">
+            <M3HeroEmblem ready={pageState.kind === 'ready'} />
+            <h1 className="empty-title">
               {pageState.kind === 'ready' ? t('empty.ready') : t('empty.notReady')}
-            </p>
+            </h1>
             {pageState.kind === 'ready' && (
-              <div className="chips">
-                {SUGGESTION_KEYS.map((key) => (
-                  <button
-                    key={key}
-                    className="suggest"
-                    onClick={() => void send(t(key))}
-                    disabled={!configured || busy || composerFiles.uploading}
-                  >
-                    {t(key)}
-                  </button>
-                ))}
-              </div>
+              <>
+                <p className="empty-sub">{t('empty.subtitle')}</p>
+                <div className="chips">
+                  {SUGGESTION_KEYS.map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      className="suggest"
+                      onClick={() => void send(t(key))}
+                      disabled={!configured || busy || composerFiles.uploading}
+                    >
+                      <IconSparkle />
+                      <span>{t(key)}</span>
+                    </button>
+                  ))}
+                </div>
+              </>
             )}
-            {messages.length === 0 && pageUrl && conversations.length > 0 && (
-              <p className="muted small">{t('empty.hasHistory', { count: conversations.length })}</p>
+            {pageUrl && conversations.length > 0 && (
+              <button
+                type="button"
+                className="empty-history-chip"
+                disabled={busy}
+                onClick={() => selectTab('history')}
+              >
+                <IconHistory />
+                <span>{t('empty.hasHistory', { count: conversations.length })}</span>
+              </button>
             )}
           </div>
         )}
@@ -1919,13 +1872,19 @@ export default function App() {
                             : t('round.thinkOnly', { secs: seconds(p.processMs) })
                       }
                     >
-                      {p.reasoning && <pre className="think-text">{p.reasoning}</pre>}
+                      {p.reasoning && <div className="think-text">{p.reasoning}</div>}
                       {p.steps.map((m) => (
                         <div key={m.id} className="step">
                           <span
                             className={`step-ico ${m.toolState === 'running' ? 'run' : m.toolOk === false ? 'bad' : 'ok'}`}
                           >
-                            {m.toolState === 'running' ? '◌' : m.toolOk === false ? '!' : '✓'}
+                            {m.toolState === 'running' ? (
+                              <M3LoadingIndicator size={14} />
+                            ) : m.toolOk === false ? (
+                              <IconError />
+                            ) : (
+                              <IconCheckCircle />
+                            )}
                           </span>
                           <span className="step-name">{m.toolLabel ?? t('tool.unknown')}</span>
                           {m.toolDetail && <span className="step-detail">{m.toolDetail}</span>}
@@ -1995,6 +1954,9 @@ export default function App() {
                 {verbose && (actionMessage.ms != null || actionMessage.tokensOut != null) && (
                   <span className="meta foot">
                     {actionMessage.ms != null && <span>{(actionMessage.ms / 1000).toFixed(1)}s</span>}
+                    {actionMessage.ms != null && actionMessage.tokensOut != null && (
+                      <span className="meta-dot" aria-hidden="true">·</span>
+                    )}
                     {actionMessage.tokensOut != null && (
                       <span>
                         {t('answer.usage', { out: actionMessage.tokensOut, in: actionMessage.tokensIn ?? '?' })}
@@ -2025,9 +1987,10 @@ export default function App() {
       )}
       </div>
 
-      {/* Floating "Quote" button when answer text is selected */}
-      {quoteMenu && (
+      {/* Floating "Quote" mini extended FAB when answer text is selected */}
+      {quoteMenu && activeTab === 'chat' && !showPageText && (
         <button
+          type="button"
           className="quote-btn"
           style={{ left: quoteMenu.left, top: quoteMenu.top }}
           title={t('quote.action.title')}
@@ -2037,10 +2000,12 @@ export default function App() {
           onClick={applyQuote}
         >
           <IconQuote />
+          <span>{t('quote.action')}</span>
         </button>
       )}
 
       <Composer
+        composerRef={composerRef}
         editorRef={editorRef}
         settings={settings}
         configured={configured}
@@ -2069,6 +2034,34 @@ export default function App() {
         onExplainSelection={() => void send(t('composer.selection.explainPrompt'))}
         onStop={stop}
       />
+        </div>
+
+        {activeTab === 'history' && (
+          <div className="tab-pane" role="tabpanel" aria-labelledby="tab-history">
+            <HistoryPanel
+              conversations={conversations}
+              conversationId={conversationId}
+              busy={busy}
+              onOpen={(id) => void openConversation(id)}
+              onDelete={(id) => void removeConversation(id)}
+            />
+          </div>
+        )}
+
+        {activeTab === 'settings' && settings && (
+          <div className="tab-pane" role="tabpanel" aria-labelledby="tab-settings">
+            <SettingsPanel
+              value={settings}
+              showToast={showToast}
+              onDone={(next) => {
+                setLocale(resolveLocale(next.locale));
+                setSettings(next);
+                setActiveTab('chat');
+              }}
+            />
+          </div>
+        )}
+      </div>
 
       {preview && <ImageLightbox target={preview} onClose={closePreview} />}
 

@@ -1,8 +1,8 @@
 {
   "extDescription": {
-    "message": "就当前标签页内容向 AI 助手提问（侧栏）"
+    "message": "在侧边栏中向 AI 助手随时提问当前标签页内容"
   },
   "actionTitle": {
-    "message": "打开 RightHandMan 侧栏"
+    "message": "打开 RightHandMan"
   }
 }

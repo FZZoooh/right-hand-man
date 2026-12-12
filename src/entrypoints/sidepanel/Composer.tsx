@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ClipboardEvent, DragEvent, FormEvent, KeyboardEvent, RefObject } from 'react';
-import { IconExpand, IconQuoteMark, IconSend, IconStop } from '@/components/icons';
+import { IconExpand, IconQuoteMark, IconSend, IconSparkle, IconStop } from '@/components/icons';
 import { hasTransferFiles, type DraftAttachment } from '@/lib/attachments';
 import { t } from '@/lib/i18n';
 import type { Settings } from '@/lib/settings';
 import { AttachButton, AttachmentStrip, type PreviewTarget } from './AttachmentCards';
 
 interface ComposerProps {
+  composerRef?: RefObject<HTMLDivElement | null>;
   editorRef: RefObject<HTMLDivElement | null>;
   settings: Settings | null;
   configured: boolean;
@@ -40,6 +41,7 @@ interface ComposerProps {
  * buttons on their own bottom row once the text wraps or attachments are added.
  */
 export function Composer({
+  composerRef,
   editorRef,
   settings,
   configured,
@@ -103,6 +105,7 @@ export function Composer({
 
   return (
     <div
+      ref={composerRef}
       className={composerClass}
       onDragEnter={(e) => {
         if (!canAttach || !hasTransferFiles(e.dataTransfer)) return;
@@ -127,11 +130,12 @@ export function Composer({
         <div className="selection-actions">
           <button
             type="button"
-            className="suggest"
+            className="suggest explain-chip"
             disabled={busy || uploading || !configured || !pageReady}
             onClick={onExplainSelection}
           >
-            {t('composer.selection.explain')}
+            <IconSparkle />
+            <span>{t('composer.selection.explain')}</span>
           </button>
           <div
             className="sel-hint"

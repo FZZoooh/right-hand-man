@@ -1,12 +1,19 @@
 import { useState } from 'react';
+import { IconCheck, IconOpenInNew } from '@/components/icons';
 import { checkHealth } from '@/lib/chat';
-import { t } from '@/lib/i18n';
-import { DEFAULT_SETTINGS, saveSettings, validPasteBytes, type Settings } from '@/lib/settings';
+import { t, type LocalePreference } from '@/lib/i18n';
+import {
+  DEFAULT_SETTINGS,
+  saveSettings,
+  validPasteBytes,
+  type FontSize,
+  type Settings,
+  type ThemePreference,
+} from '@/lib/settings';
 
 interface Props {
   value: Settings;
   onDone: (next: Settings) => void;
-  onClose: () => void;
   /** Probe results and validation errors go through the app-level toast instead of inline text */
   showToast: (message: string) => void;
 }
@@ -29,7 +36,59 @@ function parseBackendUrl(raw: string): URL | null {
 /** Trust the local backend by default; any other host needs a second confirmation from the user */
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 
-export function SettingsPanel({ value, onDone, onClose, showToast }: Props) {
+const THEME_OPTIONS: Array<{ value: ThemePreference; labelKey: 'settings.themeAuto' | 'settings.themeLight' | 'settings.themeDark' }> = [
+  { value: 'auto', labelKey: 'settings.themeAuto' },
+  { value: 'light', labelKey: 'settings.themeLight' },
+  { value: 'dark', labelKey: 'settings.themeDark' },
+];
+
+const FONT_SIZE_OPTIONS: Array<{ value: FontSize; labelKey: 'settings.fontSizeSmall' | 'settings.fontSizeNormal' | 'settings.fontSizeLarge' | 'settings.fontSizeXLarge' }> = [
+  { value: 'small', labelKey: 'settings.fontSizeSmall' },
+  { value: 'normal', labelKey: 'settings.fontSizeNormal' },
+  { value: 'large', labelKey: 'settings.fontSizeLarge' },
+  { value: 'xlarge', labelKey: 'settings.fontSizeXLarge' },
+];
+
+const LOCALE_OPTIONS: Array<{ value: LocalePreference; labelKey: 'settings.languageAuto' | 'settings.languageZh' | 'settings.languageEn' }> = [
+  { value: 'auto', labelKey: 'settings.languageAuto' },
+  { value: 'zh-CN', labelKey: 'settings.languageZh' },
+  { value: 'en-US', labelKey: 'settings.languageEn' },
+];
+
+function M3SwitchRow({
+  label,
+  hint,
+  checked,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="m3-switch-row">
+      <span className="m3-switch-copy">
+        <span className="m3-switch-label">{label}</span>
+        <small className="m3-switch-hint">{hint}</small>
+      </span>
+      <span className="m3-switch">
+        <input
+          type="checkbox"
+          role="switch"
+          className="m3-switch-input"
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+        />
+        <span className="m3-switch-track" aria-hidden="true">
+          <span className="m3-switch-thumb">{checked && <IconCheck />}</span>
+        </span>
+      </span>
+    </label>
+  );
+}
+
+export function SettingsPanel({ value, onDone, showToast }: Props) {
   const [draft, setDraft] = useState<Settings>(value);
   const [pasteBytesText, setPasteBytesText] = useState(String(value.pasteAsFileBytes));
   const [saving, setSaving] = useState(false);
@@ -107,136 +166,156 @@ export function SettingsPanel({ value, onDone, onClose, showToast }: Props) {
   };
 
   return (
-    <section className="card settings">
-      <div className="card-head">
-        <div className="card-title">{t('settings.title')}</div>
-        <button className="ghost" onClick={onClose}>
-          {t('settings.close')}
-        </button>
-      </div>
-
+    <section className="settings-view">
       {/* The fields scroll; the action row below is pinned, so Save never scrolls out of reach */}
       <div className="settings-body">
-        <label className="field">
-          <span>{t('settings.backendUrl')}</span>
-          <input
-            value={draft.backendUrl}
-            onChange={(e) => patch({ backendUrl: e.target.value })}
-            spellCheck={false}
-            placeholder={DEFAULT_SETTINGS.backendUrl}
-          />
-          <small>{t('settings.backendHint')}</small>
-          {remoteHost && <small className="warn">{t('settings.remoteHint', { host: remoteHost })}</small>}
-        </label>
+        <div className="settings-section">
+          <div className="settings-overline">{t('settings.section.appearance')}</div>
 
-        <label className="field">
-          <span>{t('settings.token')}</span>
-          <input
-            type="password"
-            value={draft.token}
-            onChange={(e) => patch({ token: e.target.value })}
-            spellCheck={false}
-            autoComplete="off"
-            placeholder={t('settings.tokenPlaceholder')}
-          />
-          <small>{t('settings.tokenHint')}</small>
-        </label>
+          <div className="field">
+            <span>{t('settings.theme')}</span>
+            <div className="m3-btn-group" role="group" aria-label={t('settings.theme')}>
+              {THEME_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className="m3-group-btn"
+                  aria-pressed={draft.theme === opt.value}
+                  onClick={() => patch({ theme: opt.value })}
+                >
+                  {t(opt.labelKey)}
+                </button>
+              ))}
+            </div>
+          </div>
 
-        <label className="field">
-          <span>{t('settings.language')}</span>
-          <select
-            value={draft.locale}
-            onChange={(e) => patch({ locale: e.target.value as Settings['locale'] })}
-          >
-            <option value="auto">{t('settings.languageAuto')}</option>
-            <option value="zh-CN">{t('settings.languageZh')}</option>
-            <option value="en-US">{t('settings.languageEn')}</option>
-          </select>
-        </label>
+          <div className="field">
+            <span>{t('settings.fontSize')}</span>
+            <div className="m3-btn-group" role="group" aria-label={t('settings.fontSize')}>
+              {FONT_SIZE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className="m3-group-btn"
+                  aria-pressed={draft.fontSize === opt.value}
+                  onClick={() => patch({ fontSize: opt.value })}
+                >
+                  {t(opt.labelKey)}
+                </button>
+              ))}
+            </div>
+          </div>
 
-        <label className="field">
-          <span>{t('settings.theme')}</span>
-          <select
-            value={draft.theme}
-            onChange={(e) => patch({ theme: e.target.value as Settings['theme'] })}
-          >
-            <option value="auto">{t('settings.themeAuto')}</option>
-            <option value="light">{t('settings.themeLight')}</option>
-            <option value="dark">{t('settings.themeDark')}</option>
-          </select>
-        </label>
+          <div className="field">
+            <span>{t('settings.language')}</span>
+            <div className="m3-btn-group" role="group" aria-label={t('settings.language')}>
+              {LOCALE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className="m3-group-btn"
+                  aria-pressed={draft.locale === opt.value}
+                  onClick={() => patch({ locale: opt.value })}
+                >
+                  {t(opt.labelKey)}
+                </button>
+              ))}
+            </div>
+          </div>
 
-        <label className="field">
-          <span>{t('settings.fontSize')}</span>
-          <select
-            value={draft.fontSize}
-            onChange={(e) => patch({ fontSize: e.target.value as Settings['fontSize'] })}
-          >
-            <option value="small">{t('settings.fontSizeSmall')}</option>
-            <option value="normal">{t('settings.fontSizeNormal')}</option>
-            <option value="large">{t('settings.fontSizeLarge')}</option>
-            <option value="xlarge">{t('settings.fontSizeXLarge')}</option>
-          </select>
-        </label>
-
-        {/* The "show details" explanation lives in title: hover-only, so it costs no layout space */}
-        <label className="check" title={t('settings.verboseHint')}>
-          <input
-            type="checkbox"
+          <M3SwitchRow
+            label={t('settings.verbose')}
+            hint={t('settings.verboseHint')}
             checked={draft.verbose}
-            onChange={(e) => patch({ verbose: e.target.checked })}
+            onChange={(checked) => patch({ verbose: checked })}
           />
-          <span>{t('settings.verbose')}</span>
-        </label>
+        </div>
 
-        <label className="check" title={t('settings.pasteAsFileHint')}>
-          <input
-            type="checkbox"
+        <div className="settings-section">
+          <div className="settings-overline">{t('settings.section.input')}</div>
+
+          <M3SwitchRow
+            label={t('settings.pasteAsFile')}
+            hint={t('settings.pasteAsFileHint')}
             checked={draft.pasteAsFile}
-            onChange={(e) => patch({ pasteAsFile: e.target.checked })}
+            onChange={(checked) => patch({ pasteAsFile: checked })}
           />
-          <span>{t('settings.pasteAsFile')}</span>
-        </label>
 
-        <label className="field">
-          <span>{t('settings.pasteAsFileBytes')}</span>
-          <input
-            type="number"
-            min={1}
-            step={1}
-            inputMode="numeric"
-            value={pasteBytesText}
-            disabled={!draft.pasteAsFile}
-            aria-invalid={draft.pasteAsFile && !pasteBytesOk}
-            onChange={(e) => setPasteBytesText(e.target.value)}
-          />
-          <small>{t('settings.pasteAsFileBytesHint')}</small>
-        </label>
+          {draft.pasteAsFile && (
+            <label className="field">
+              <span>{t('settings.pasteAsFileBytes')}</span>
+              <input
+                type="number"
+                min={1}
+                step={1}
+                inputMode="numeric"
+                value={pasteBytesText}
+                aria-invalid={!pasteBytesOk}
+                onChange={(e) => setPasteBytesText(e.target.value)}
+              />
+              <small>{t('settings.pasteAsFileBytesHint')}</small>
+            </label>
+          )}
+        </div>
 
-        {/* API key / upstream URL / default model live in the backend; this is only the way in */}
-        <button
-          className="console-link"
-          onClick={() => {
-            const parsed = validated();
-            if (!parsed) return;
-            const base = parsed.origin + parsed.pathname.replace(/\/+$/, '');
-            void browser.tabs.create({ url: `${base}/settings` });
-          }}
-        >
-          <span>{t('settings.console')}</span>
-          <small>{t('settings.consoleHint')}</small>
-        </button>
+        <div className="settings-section">
+          <div className="settings-overline">{t('settings.section.connection')}</div>
+
+          <label className="field">
+            <span>{t('settings.backendUrl')}</span>
+            <input
+              value={draft.backendUrl}
+              onChange={(e) => patch({ backendUrl: e.target.value })}
+              spellCheck={false}
+              placeholder={DEFAULT_SETTINGS.backendUrl}
+            />
+            <small>{t('settings.backendHint')}</small>
+            {remoteHost && <small className="warn">{t('settings.remoteHint', { host: remoteHost })}</small>}
+          </label>
+
+          <label className="field">
+            <span>{t('settings.token')}</span>
+            <input
+              type="password"
+              value={draft.token}
+              onChange={(e) => patch({ token: e.target.value })}
+              spellCheck={false}
+              autoComplete="off"
+              placeholder={t('settings.tokenPlaceholder')}
+            />
+            <small>{t('settings.tokenHint')}</small>
+          </label>
+
+          {/* API key / upstream URL / default model live in the backend; this is only the way in */}
+          <button
+            type="button"
+            className="console-link"
+            onClick={() => {
+              const parsed = validated();
+              if (!parsed) return;
+              const base = parsed.origin + parsed.pathname.replace(/\/+$/, '');
+              void browser.tabs.create({ url: `${base}/settings` });
+            }}
+          >
+            <span className="console-link-copy">
+              <span className="console-link-title">{t('settings.console')}</span>
+              <small>{t('settings.consoleHint')}</small>
+            </span>
+            <IconOpenInNew className="console-link-ico" />
+          </button>
+        </div>
       </div>
 
-      <div className="row actions">
-        <button className="primary save" onClick={() => void handleSave()} disabled={saving}>
+      <div className="row actions settings-footer">
+        <button type="button" className="m3-btn m3-btn-filled" onClick={() => void handleSave()} disabled={saving}>
           {saving ? t('settings.saving') : t('settings.save')}
         </button>
-        <button className="ghost" onClick={() => void handleTest()} disabled={probing}>
+        <button type="button" className="m3-btn m3-btn-tonal" onClick={() => void handleTest()} disabled={probing}>
           {probing ? t('settings.testing') : t('settings.test')}
         </button>
         <button
-          className="ghost"
+          type="button"
+          className="m3-btn m3-btn-text settings-reset"
           onClick={() => {
             setDraft({ ...DEFAULT_SETTINGS });
             setPasteBytesText(String(DEFAULT_SETTINGS.pasteAsFileBytes));

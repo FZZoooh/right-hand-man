@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { IconDelete, IconHistory } from '@/components/icons';
 import type { ConversationMeta } from '@/lib/chat';
 import { t } from '@/lib/i18n';
 import { fmtTime } from './messages';
@@ -67,13 +68,16 @@ function DeleteConfirmDialog({ busy, onCancel, onConfirm }: DeleteConfirmDialogP
         aria-labelledby="history-delete-title"
         aria-describedby="history-delete-description"
       >
+        <div className="confirm-icon" aria-hidden="true">
+          <IconDelete />
+        </div>
         <h2 id="history-delete-title">{t('history.delete')}</h2>
         <p id="history-delete-description">{t('history.deleteConfirm')}</p>
         <div className="confirm-actions">
-          <button ref={cancelRef} type="button" className="confirm-cancel" onClick={onCancel}>
+          <button ref={cancelRef} type="button" className="m3-btn m3-btn-text confirm-cancel" onClick={onCancel}>
             {t('history.deleteCancel')}
           </button>
-          <button type="button" className="confirm-danger" onClick={onConfirm} disabled={busy}>
+          <button type="button" className="m3-btn m3-btn-danger confirm-danger" onClick={onConfirm} disabled={busy}>
             {t('history.deleteAction')}
           </button>
         </div>
@@ -95,30 +99,42 @@ export function HistoryPanel({ conversations, conversationId, busy, onOpen, onDe
 
   return (
     <>
-      <section className="card convs">
-        <div className="card-head">
-          <span className="muted small">{t('history.hint')}</span>
+      <section className="history-view">
+        <div className="view-head">
+          <span className="view-head-title">{t('history.hint')}</span>
+          {conversations.length > 0 && <span className="count-pill">{conversations.length}</span>}
         </div>
-        {conversations.length === 0 && <p className="muted small">{t('history.empty')}</p>}
-        {conversations.map((c) => (
-          <div key={c.id} className={`conv ${c.id === conversationId ? 'on' : ''}`}>
-            <button className="conv-main" onClick={() => onOpen(c.id)} disabled={busy}>
-              <span className="conv-t">{c.title || c.lastUserText || t('history.untitled')}</span>
-              <span className="conv-m">
-                {fmtTime(c.lastMessageAt ?? c.updatedAt)} {t('history.count', { count: c.messageCount ?? 0 })}
-              </span>
-            </button>
-            <button
-              className="conv-del"
-              title={t('history.delete')}
-              aria-label={t('history.delete')}
-              onClick={() => setPendingDelete(c.id)}
-              disabled={busy}
-            >
-              ×
-            </button>
+        {conversations.length === 0 ? (
+          <div className="view-empty">
+            <IconHistory />
+            <span>{t('history.empty')}</span>
           </div>
-        ))}
+        ) : (
+          <div className="convs-list">
+            {conversations.map((c) => (
+              <div key={c.id} className={`conv ${c.id === conversationId ? 'on' : ''}`}>
+                <button type="button" className="conv-main" onClick={() => onOpen(c.id)} disabled={busy}>
+                  <span className="conv-t">{c.title || c.lastUserText || t('history.untitled')}</span>
+                  <span className="conv-m">
+                    <span>{fmtTime(c.lastMessageAt ?? c.updatedAt)}</span>
+                    <span className="meta-dot" aria-hidden="true">·</span>
+                    <span>{t('history.count', { count: c.messageCount ?? 0 })}</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="conv-del"
+                  title={t('history.delete')}
+                  aria-label={t('history.delete')}
+                  onClick={() => setPendingDelete(c.id)}
+                  disabled={busy}
+                >
+                  <IconDelete />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
       {pendingDelete !== null && (
         <DeleteConfirmDialog busy={busy} onCancel={closeDelete} onConfirm={confirmDelete} />
