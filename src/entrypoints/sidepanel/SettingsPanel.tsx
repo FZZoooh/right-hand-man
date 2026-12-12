@@ -5,7 +5,7 @@ import { t, type LocalePreference } from '@/lib/i18n';
 import {
   DEFAULT_SETTINGS,
   saveSettings,
-  validPasteBytes,
+  validPasteWords,
   type FontSize,
   type MathClickAction,
   type Settings,
@@ -96,14 +96,14 @@ function M3SwitchRow({
 
 export function SettingsPanel({ value, onDone, showToast }: Props) {
   const [draft, setDraft] = useState<Settings>(value);
-  const [pasteBytesText, setPasteBytesText] = useState(String(value.pasteAsFileBytes));
+  const [pasteWordsText, setPasteWordsText] = useState(String(value.pasteAsFileWords));
   const [saving, setSaving] = useState(false);
   const [probing, setProbing] = useState(false);
 
   const patch = (p: Partial<Settings>) => setDraft((d) => ({ ...d, ...p }));
 
-  const pasteBytes = /^\d+$/.test(pasteBytesText.trim()) ? Number(pasteBytesText.trim()) : NaN;
-  const pasteBytesOk = validPasteBytes(pasteBytes);
+  const pasteWords = /^\d+$/.test(pasteWordsText.trim()) ? Number(pasteWordsText.trim()) : NaN;
+  const pasteWordsOk = validPasteWords(pasteWords);
 
   const normalized = (): Settings => {
     const raw = draft.backendUrl.trim() || DEFAULT_SETTINGS.backendUrl;
@@ -117,7 +117,7 @@ export function SettingsPanel({ value, onDone, showToast }: Props) {
       theme: draft.theme,
       fontSize: draft.fontSize,
       pasteAsFile: draft.pasteAsFile,
-      pasteAsFileBytes: pasteBytesOk ? pasteBytes : value.pasteAsFileBytes,
+      pasteAsFileWords: pasteWordsOk ? pasteWords : value.pasteAsFileWords,
       mathClickAction: draft.mathClickAction,
     };
   };
@@ -135,8 +135,8 @@ export function SettingsPanel({ value, onDone, showToast }: Props) {
   const handleSave = async () => {
     const parsed = validated();
     if (!parsed) return;
-    if (draft.pasteAsFile && !pasteBytesOk) {
-      showToast(t('settings.pasteAsFileBytesInvalid'));
+    if (draft.pasteAsFile && !pasteWordsOk) {
+      showToast(t('settings.pasteAsFileWordsInvalid'));
       return;
     }
     if (!LOOPBACK_HOSTS.has(parsed.hostname) && !window.confirm(t('settings.remoteConfirm', { host: parsed.host }))) {
@@ -267,17 +267,17 @@ export function SettingsPanel({ value, onDone, showToast }: Props) {
 
           {draft.pasteAsFile && (
             <label className="field">
-              <span>{t('settings.pasteAsFileBytes')}</span>
+              <span>{t('settings.pasteAsFileWords')}</span>
               <input
                 type="number"
                 min={1}
                 step={1}
                 inputMode="numeric"
-                value={pasteBytesText}
-                aria-invalid={!pasteBytesOk}
-                onChange={(e) => setPasteBytesText(e.target.value)}
+                value={pasteWordsText}
+                aria-invalid={!pasteWordsOk}
+                onChange={(e) => setPasteWordsText(e.target.value)}
               />
-              <small>{t('settings.pasteAsFileBytesHint')}</small>
+              <small>{t('settings.pasteAsFileWordsHint')}</small>
             </label>
           )}
         </div>
@@ -341,7 +341,7 @@ export function SettingsPanel({ value, onDone, showToast }: Props) {
           className="m3-btn m3-btn-text settings-reset"
           onClick={() => {
             setDraft({ ...DEFAULT_SETTINGS });
-            setPasteBytesText(String(DEFAULT_SETTINGS.pasteAsFileBytes));
+            setPasteWordsText(String(DEFAULT_SETTINGS.pasteAsFileWords));
           }}
         >
           {t('settings.reset')}

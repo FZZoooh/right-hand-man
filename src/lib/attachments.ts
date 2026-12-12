@@ -94,13 +94,26 @@ export function transferFiles(dt: DataTransfer | null): File[] {
   return dt ? Array.from(dt.files) : [];
 }
 
+const WORD_OR_CJK_RE =
+  /[\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\p{sc=Hang}]|(?:(?!\p{sc=Han}|\p{sc=Hira}|\p{sc=Kana}|\p{sc=Hang})[\p{L}\p{N}])+(?:['’-](?:(?!\p{sc=Han}|\p{sc=Hira}|\p{sc=Kana}|\p{sc=Hang})[\p{L}\p{N}]+))*/gu;
+
+/** Count CJK characters (1 each) plus Western/alphanumeric words (1 each), stopping early once limit is reached */
+export function reachesPasteThreshold(text: string, threshold: number): boolean {
+  if (threshold <= 0) return true;
+  if (text.length < threshold) return false;
+  WORD_OR_CJK_RE.lastIndex = 0;
+  let count = 0;
+  while (WORD_OR_CJK_RE.exec(text) !== null) {
+    if (++count >= threshold) return true;
+  }
+  return false;
+}
+
 /** The pasted text as a .txt attachment when the setting is on and it reaches the threshold; else null */
 export function pastedTextFile(settings: Settings, text: string): File | null {
   if (!settings.pasteAsFile || !text.trim()) return null;
-  // Cheap pre-check: UTF-8 never uses fewer bytes than UTF-16 code units, nor more than three per unit.
-  if (text.length * 3 < settings.pasteAsFileBytes) return null;
+  if (!reachesPasteThreshold(text, settings.pasteAsFileWords)) return null;
   const bytes = new TextEncoder().encode(text);
-  if (bytes.length < settings.pasteAsFileBytes) return null;
   const now = new Date();
   const time = [now.getHours(), now.getMinutes(), now.getSeconds()].map((n) => String(n).padStart(2, '0')).join('-');
   return new File([bytes], t('attachment.pastedName', { time }), { type: 'text/plain' });

@@ -23,9 +23,9 @@ export interface Settings {
   theme: ThemePreference;
   /** Answer text size; KaTeX is em-based, so formulas grow/shrink with the same value */
   fontSize: FontSize;
-  /** A plain-text paste of at least pasteAsFileBytes (UTF-8) becomes a .txt attachment instead of text */
+  /** A plain-text paste of at least pasteAsFileWords (CJK chars + Western words) becomes a .txt attachment */
   pasteAsFile: boolean;
-  pasteAsFileBytes: number;
+  pasteAsFileWords: number;
   /** How clicking a rendered LaTeX formula behaves */
   mathClickAction: MathClickAction;
 }
@@ -38,11 +38,11 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'auto',
   fontSize: 'normal',
   pasteAsFile: true,
-  pasteAsFileBytes: 10000,
+  pasteAsFileWords: 2000,
   mathClickAction: 'popup',
 };
 
-export function validPasteBytes(n: unknown): n is number {
+export function validPasteWords(n: unknown): n is number {
   return typeof n === 'number' && Number.isSafeInteger(n) && n > 0;
 }
 
@@ -52,7 +52,7 @@ const LEGACY_KEY = 'pageask.settings.v1'; // P1's {baseUrl, model, apiKey}; read
 /** Known fields only: leftovers such as the old model key never reach state */
 function pick(raw: Partial<Settings> | undefined): Settings {
   const fontSize = raw?.fontSize;
-  const pasteBytes = raw?.pasteAsFileBytes;
+  const pasteWords = raw?.pasteAsFileWords;
   return {
     backendUrl: raw?.backendUrl?.trim() || DEFAULT_SETTINGS.backendUrl,
     verbose: raw?.verbose !== false,
@@ -61,7 +61,7 @@ function pick(raw: Partial<Settings> | undefined): Settings {
     theme: raw?.theme === 'light' || raw?.theme === 'dark' ? raw.theme : 'auto',
     fontSize: fontSize === 'small' || fontSize === 'large' || fontSize === 'xlarge' ? fontSize : 'normal',
     pasteAsFile: raw?.pasteAsFile !== false,
-    pasteAsFileBytes: validPasteBytes(pasteBytes) ? pasteBytes : DEFAULT_SETTINGS.pasteAsFileBytes,
+    pasteAsFileWords: validPasteWords(pasteWords) ? pasteWords : DEFAULT_SETTINGS.pasteAsFileWords,
     mathClickAction: raw?.mathClickAction === 'direct' ? 'direct' : 'popup',
   };
 }
