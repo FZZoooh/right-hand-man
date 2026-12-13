@@ -135,7 +135,7 @@ const REASON_HINT: Record<ReadFailure['reason'], MessageKey> = {
 
 const SUGGESTION_KEYS: MessageKey[] = [
   'empty.suggestion.summary',
-  'empty.suggestion.threePoints',
+  'empty.suggestion.isTrue',
   'empty.suggestion.example',
 ];
 

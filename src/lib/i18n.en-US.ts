@@ -94,7 +94,7 @@ export const enUS = {
   // Empty state
   'empty.ready': 'Ask about this page',
   'empty.suggestion.summary': 'Summarize this page',
-  'empty.suggestion.threePoints': 'List three key points',
+  'empty.suggestion.isTrue': 'Is that true?',
   'empty.suggestion.example': 'Explain the examples',
   'empty.hasHistory': 'View {count} past chats',
 

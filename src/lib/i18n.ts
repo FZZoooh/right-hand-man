@@ -97,7 +97,7 @@ export const zhCN = {
   // 空状态
   'empty.ready': '想了解这一页的什么？',
   'empty.suggestion.summary': '总结这一页',
-  'empty.suggestion.threePoints': '用三点总结',
+  'empty.suggestion.isTrue': '这是真的吗',
   'empty.suggestion.example': '解释文中的例子',
   'empty.hasHistory': '查看本页的 {count} 段对话',
 
