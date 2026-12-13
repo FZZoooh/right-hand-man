@@ -150,14 +150,14 @@ process.on('exit', () => {
 });
 
 const base = `http://127.0.0.1:${backendPort}`;
-for (let i = 0; i < 50; i += 1) {
+for (let i = 0; i < 250; i += 1) {
   try {
     const r = await fetch(`${base}/health`);
     if (r.ok) break;
   } catch {
     // not up yet
   }
-  await new Promise((r) => setTimeout(r, 100));
+  await new Promise((r) => setTimeout(r, 20));
 }
 
 let failed = 0;

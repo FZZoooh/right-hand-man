@@ -7,6 +7,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stopChild } from './test-process.mjs';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 // A recognizable key: it travels in the Authorization header and must never reach stderr or the log.
@@ -112,6 +113,40 @@ async function runScenario(debug) {
   });
   let stdout = '';
   let stderr = '';
+  let isClosed = false;
+  let resolveClosed = null;
+  const closed = new Promise((resolve) => {
+    resolveClosed = resolve;
+  });
+  child.once('close', () => {
+    isClosed = true;
+    resolveClosed();
+  });
+
+  const base = `http://127.0.0.1:${port}`;
+  const waitListening = () =>
+    new Promise((resolve) => {
+      if (stdout.includes('backend listening')) return resolve(true);
+      if (child.exitCode !== null || child.signalCode !== null) return resolve(false);
+      let settled = false;
+      const finish = (ok) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        child.stdout.off('data', onOut);
+        child.off('exit', onExit);
+        resolve(ok);
+      };
+      const onOut = () => {
+        if (stdout.includes('backend listening')) finish(true);
+      };
+      const onExit = () => finish(false);
+      const timer = setTimeout(() => finish(false), 10_000);
+      timer.unref();
+      child.stdout.on('data', onOut);
+      child.once('exit', onExit);
+    });
+
   child.stdout.on('data', (c) => {
     stdout += c.toString();
   });
@@ -119,24 +154,10 @@ async function runScenario(debug) {
     stderr += c.toString();
   });
 
-  const base = `http://127.0.0.1:${port}`;
-  const waitUp = async () => {
-    for (let i = 0; i < 80; i += 1) {
-      try {
-        const r = await fetch(`${base}/health/live`);
-        if (r.ok) return true;
-      } catch {
-        /* not yet */
-      }
-      await new Promise((r) => setTimeout(r, 100));
-    }
-    return false;
-  };
-
   let sse = '';
   let started = false;
   try {
-    started = await waitUp();
+    started = await waitListening();
     if (started) {
       const res = await fetch(`${base}/chat`, {
         method: 'POST',
@@ -147,17 +168,23 @@ async function runScenario(debug) {
         }),
       });
       sse = await res.text();
-      // auto-title runs after 'done' but before the stream closes; let the stderr pipe flush.
-      await new Promise((r) => setTimeout(r, 300));
+      // Graceful shutdown waits for auto-title (which runs before stream close) and flushes stdio pipes on close.
+      await fetch(`${base}/api/shutdown`, { method: 'POST', headers: { Origin: base } }).catch(() => {});
+      if (!isClosed) {
+        let timer;
+        await Promise.race([
+          closed,
+          new Promise((resolve) => {
+            timer = setTimeout(resolve, 3000);
+            timer.unref();
+          }),
+        ]);
+        clearTimeout(timer);
+      }
     }
     return { stdout, stderr, sse, started };
   } finally {
-    child.kill();
-    await new Promise((r) => {
-      if (child.exitCode !== null) return r();
-      child.once('exit', r);
-      setTimeout(r, 3000);
-    });
+    await stopChild(child);
     upstream.closeAllConnections?.();
     await new Promise((r) => upstream.close(r));
     try {
@@ -174,8 +201,8 @@ const titleOf = (sse) => {
   return m ? JSON.parse(m[1]).title : null;
 };
 
-// --- debug ON ---
-const on = await runScenario(true);
+// --- debug ON & debug OFF (concurrently) ---
+const [on, off] = await Promise.all([runScenario(true), runScenario(false)]);
 check('debug: backend started', on.started);
 check('debug: startup banner present', on.stdout.includes('debug logging on (--debug)'));
 const recs = debugRecords(on.stderr);
@@ -195,8 +222,6 @@ check('debug: result record carries the cleaned title', result?.title === '调�
 check('debug: title still emitted over SSE', titleOf(on.sse) === '调试标题', on.sse.slice(-200));
 check('debug: API key never appears in output', !on.stderr.includes(SECRET) && !on.stdout.includes(SECRET));
 
-// --- debug OFF ---
-const off = await runScenario(false);
 check('plain: backend started', off.started);
 check('plain: no debug banner', !off.stdout.includes('debug logging on'));
 check('plain: no debug records', debugRecords(off.stderr).length === 0, off.stderr.slice(0, 200));

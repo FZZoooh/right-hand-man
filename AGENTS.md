@@ -23,7 +23,7 @@ Display name: RightHandMan (renamed from PageAsk). The config dir (`~/.config/ri
 | `pnpm ext:key` | One-time: write `extension-key.json` (public, committed) + `~/.config/righthandman/extension-key.pem`; **changes the extension ID** |
 | `pnpm ext:id` | Print the extension ID derived from `extension-key.json` |
 | `pnpm compile` | `tsc --noEmit` + `scripts/check-syntax.mjs` (syntax check for `server/`, `scripts/` and `src/lib/` `.mjs`, plus UTF-8 BOM + PowerShell parser check for `.ps1`/`.psd1`), **must pass after every change** |
-| `pnpm test:server` | Runs the 48 fixed backend/shared regression scripts via `scripts/run-server-tests.mjs` (180s per script; temp dirs + fake upstream, never touches real config) |
+| `pnpm test:server` | Runs the 47 fixed backend/shared regression scripts via `scripts/run-server-tests.mjs` (180s per script; temp dirs + fake upstream, never touches real config) |
 | `pnpm verify` | `check:i18n` + `compile` + `test:server` + `build`; run this before committing |
 | `pnpm server` | Start the backend in the foreground (`node server/index.mjs`) |
 | `pnpm server:win` | Start the backend through the PowerShell script |
@@ -154,7 +154,7 @@ Both the side panel (`src/entrypoints/sidepanel/`, `src/components/`) and the ba
 
 ## 8. Verification
 
-Run `pnpm verify` before committing (localization guard + types + syntax/BOM check of `.mjs` and PowerShell files + 48 backend/shared regressions + build); CI runs the same command. There are no DOM unit tests for the panel, so UI is covered by type checking + manual testing:
+Run `pnpm verify` before committing (localization guard + types + syntax/BOM check of `.mjs` and PowerShell files + 47 backend/shared regressions + build); CI runs the same command. There are no DOM unit tests for the panel, so UI is covered by type checking + manual testing:
 
 1. `pnpm verify` passes; for front-end-only changes, at least `pnpm check:i18n` + `pnpm compile` + `pnpm build`.
    Under the agent's Windows sandbox, `pnpm verify` can stop at `test-edge-profile.mjs` or `test-i18n-guard.mjs` with `EPERM` / `neither pwsh nor powershell is available`: `spawnSync` pipes are blocked there, not the assertions. Run the remaining scripts individually plus `pnpm build`, and re-run the two blocked checks by hand (`pwsh -File scripts/edge-test.ps1 -ValidateOnly` for `-ProfileName ci`, `..`, and the default; `node ../scripts/check-i18n.mjs` from `docs/`).

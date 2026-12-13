@@ -9,6 +9,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stopChild, waitForExit, waitUp } from './test-process.mjs';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const home = mkdtempSync(join(tmpdir(), 'pageask-chips-home-'));
@@ -94,21 +95,9 @@ const child = spawn(process.execPath, [join(root, 'server', 'index.mjs')], {
 
 const base = `http://127.0.0.1:${port}`;
 const url = 'https://example.com/chips';
-const waitUp = async () => {
-  for (let i = 0; i < 80; i += 1) {
-    try {
-      const r = await fetch(`${base}/health/live`);
-      if (r.ok) return true;
-    } catch {
-      /* not yet */
-    }
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  return false;
-};
 
 try {
-  check('backend started', await waitUp());
+  check('backend started', await waitUp(base, { child }));
   const created = await fetch(`${base}/conversations`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -151,7 +140,7 @@ try {
 
   const shutdown = await fetch(`${base}/api/shutdown`, { method: 'POST', headers: { Origin: base } });
   check('graceful shutdown returns 202', shutdown.status === 202);
-  await new Promise((r) => setTimeout(r, 800));
+  await waitForExit(child, 3000);
 
   const db = new DatabaseSync(join(data, 'righthandman.db'));
   const rows = db.prepare('SELECT role, format_version, content FROM messages ORDER BY created_at').all();
@@ -159,7 +148,7 @@ try {
   check('every new row is stamped with format_version 1', rows.length > 0 && rows.every((r) => r.format_version === 1), JSON.stringify(rows.map((r) => r.format_version)));
   check('the stored user row keeps the chip markup', rows.some((r) => r.role === 'user' && r.content.includes('<pageask-file>')), '');
 } finally {
-  child?.kill();
+  await stopChild(child);
   for (const dir of [home, data]) {
     try {
       rmSync(dir, { recursive: true, force: true });

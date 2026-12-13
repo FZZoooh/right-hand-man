@@ -7,6 +7,7 @@ import { closeSync, mkdtempSync, mkdirSync, openSync, readFileSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stopChild } from './test-process.mjs';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const home = mkdtempSync(join(tmpdir(), 'pageask-reasoning-home-'));
@@ -152,7 +153,7 @@ let child = null;
 let port = await freePort();
 const waitUp = async (listenPort) => {
   const base = `http://127.0.0.1:${listenPort}`;
-  for (let i = 0; i < 200; i += 1) {
+  for (let i = 0; i < 400; i += 1) {
     if (child.exitCode !== null) return false;
     try {
       const response = await fetch(`${base}/health/live`);
@@ -160,18 +161,9 @@ const waitUp = async (listenPort) => {
     } catch {
       /* not yet */
     }
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await new Promise((resolve) => setTimeout(resolve, 20));
   }
   return false;
-};
-
-const stopChild = async () => {
-  if (!child || child.exitCode !== null) return;
-  child.kill();
-  await new Promise((resolve) => {
-    child.once('exit', resolve);
-    setTimeout(resolve, 3000);
-  });
 };
 
 child = startBackend(port);
@@ -181,7 +173,7 @@ if (!up) {
   // binds it. Retry once on a fresh port and keep the first attempt's log for diagnosis.
   const firstOut = readLog(outLog);
   const firstErr = readLog(errLog);
-  await stopChild();
+  await stopChild(child);
   port = await freePort();
   child = startBackend(port);
   up = await waitUp(port);
@@ -223,12 +215,7 @@ try {
   check('the function_call has a matching output', callIndex >= 0 && outputIndex > callIndex, `${callIndex}/${outputIndex}`);
   check('SSE completes', sse.includes('event: content') && sse.includes('event: done'));
 } finally {
-  child.kill();
-  await new Promise((resolve) => {
-    if (child.exitCode !== null) return resolve();
-    child.once('exit', resolve);
-    setTimeout(resolve, 3000);
-  });
+  await stopChild(child);
   upstream.closeAllConnections?.();
   await new Promise((resolve) => upstream.close(resolve));
   try {

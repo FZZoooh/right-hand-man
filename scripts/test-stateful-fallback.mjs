@@ -7,6 +7,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stopChild, waitUp } from './test-process.mjs';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const home = mkdtempSync(join(tmpdir(), 'pageask-stateful-home-'));
@@ -107,18 +108,6 @@ const child = spawn(process.execPath, [join(root, 'server', 'index.mjs')], {
 });
 
 const base = `http://127.0.0.1:${port}`;
-const waitUp = async () => {
-  for (let i = 0; i < 80; i += 1) {
-    try {
-      const r = await fetch(`${base}/health/live`);
-      if (r.ok) return true;
-    } catch {
-      /* not yet */
-    }
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  return false;
-};
 
 const postChat = (conversationId) =>
   fetch(`${base}/chat`, {
@@ -132,7 +121,7 @@ const postChat = (conversationId) =>
   }).then((r) => r.text());
 
 try {
-  check('backend started', await waitUp());
+  check('backend started', await waitUp(base, { child }));
   const created = await fetch(`${base}/conversations`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -150,12 +139,7 @@ try {
   check('the fallback request sets store:false', streamBodies[2].store === false, JSON.stringify(streamBodies[2]));
   check('the third turn no longer tries stateful', !streamBodies[3].previous_response_id, JSON.stringify(streamBodies[3]));
 } finally {
-  child.kill();
-  await new Promise((r) => {
-    if (child.exitCode !== null) return r();
-    child.once('exit', r);
-    setTimeout(r, 3000);
-  });
+  await stopChild(child);
   upstream.closeAllConnections?.();
   await new Promise((r) => upstream.close(r));
   try {

@@ -46,7 +46,7 @@ async function waitFor(fn, timeoutMs = 8000) {
       /* not up yet */
     }
     if (Date.now() > deadline) return false;
-    await new Promise((r) => setTimeout(r, 120));
+    await new Promise((r) => setTimeout(r, 20));
   }
 }
 
@@ -238,6 +238,7 @@ try {
   await new Promise((resolve) => {
     if (child.exitCode !== null) return resolve();
     const timer = setTimeout(resolve, 3000);
+    timer.unref();
     child.once('exit', () => {
       clearTimeout(timer);
       resolve();

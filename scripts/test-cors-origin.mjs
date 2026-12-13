@@ -45,14 +45,14 @@ const child = spawn(process.execPath, [join(root, 'server', 'index.mjs')], {
   stdio: 'ignore',
 });
 const waitLive = async () => {
-  for (let i = 0; i < 50; i += 1) {
+  for (let i = 0; i < 250; i += 1) {
     try {
       const r = await get('/health/live', {});
       if (r.status === 200) return true;
     } catch {
       /* not up yet */
     }
-    await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 20));
   }
   return false;
 };
@@ -105,7 +105,9 @@ try {
 } finally {
   child.kill();
   await new Promise((resolve) => {
+    if (child.exitCode !== null) return resolve();
     const timer = setTimeout(resolve, 3000);
+    timer.unref();
     child.once('exit', () => {
       clearTimeout(timer);
       resolve();

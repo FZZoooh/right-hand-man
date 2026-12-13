@@ -7,6 +7,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { stopChild, waitUp } from './test-process.mjs';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const home = mkdtempSync(join(tmpdir(), 'pageask-pdf-auth-home-'));
@@ -51,18 +52,6 @@ const child = spawn(process.execPath, [join(root, 'server', 'index.mjs')], {
 });
 
 const base = `http://127.0.0.1:${port}`;
-const waitUp = async () => {
-  for (let i = 0; i < 80; i += 1) {
-    try {
-      const r = await fetch(`${base}/health/live`);
-      if (r.ok) return true;
-    } catch {
-      /* not yet */
-    }
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  return false;
-};
 
 const postPdf = async (headers = {}, payload = { base64: pdf }) => {
   const res = await fetch(`${base}/pdf`, {
@@ -80,7 +69,7 @@ const postPdf = async (headers = {}, payload = { base64: pdf }) => {
 };
 
 try {
-  check('backend started', await waitUp());
+  check('backend started', await waitUp(base, { child }));
 
   const noToken = await postPdf();
   check('/pdf without a token returns 401', noToken.res.status === 401, String(noToken.res.status));
@@ -100,12 +89,7 @@ try {
   check('a local PDF outside the home directory is allowed', local.res.status === 200, `${local.res.status} ${JSON.stringify(local.body).slice(0, 200)}`);
   check('the local PDF sits in the repository test directory', !localPdf.toLowerCase().startsWith(home.toLowerCase()), localPdf);
 } finally {
-  child.kill();
-  await new Promise((r) => {
-    if (child.exitCode !== null) return r();
-    child.once('exit', r);
-    setTimeout(r, 3000);
-  });
+  await stopChild(child);
   try {
     rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     rmSync(data, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });

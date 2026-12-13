@@ -7,6 +7,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stopChild, waitUp } from './test-process.mjs';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const home = mkdtempSync(join(tmpdir(), 'pageask-crlf-home-'));
@@ -71,21 +72,9 @@ const child = spawn(process.execPath, [join(root, 'server', 'index.mjs')], {
 });
 
 const base = `http://127.0.0.1:${port}`;
-const waitUp = async () => {
-  for (let i = 0; i < 80; i += 1) {
-    try {
-      const r = await fetch(`${base}/health/live`);
-      if (r.ok) return true;
-    } catch {
-      /* not yet */
-    }
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  return false;
-};
 
 try {
-  check('backend started', await waitUp());
+  check('backend started', await waitUp(base, { child }));
   const res = await fetch(`${base}/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -108,15 +97,7 @@ try {
     check('the answer is stored', answer?.content === 'CRLF 正常', JSON.stringify(answer?.content));
   }
 } finally {
-  child.kill();
-  await new Promise((r) => {
-    if (child.exitCode !== null) return r();
-    child.once('exit', r);
-    setTimeout(() => {
-      child.kill('SIGKILL');
-      r();
-    }, 2000);
-  });
+  await stopChild(child, 2000);
   upstream.closeAllConnections?.();
   await new Promise((r) => upstream.close(r));
   try {

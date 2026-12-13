@@ -6,6 +6,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stopChild, waitUp } from './test-process.mjs';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const home = mkdtempSync(join(tmpdir(), 'pageask-busy-home-'));
@@ -46,6 +47,10 @@ let releaseFirst;
 const firstGate = new Promise((resolve) => {
   releaseFirst = resolve;
 });
+let markFirstStarted;
+const firstStarted = new Promise((resolve) => {
+  markFirstStarted = resolve;
+});
 let streamCount = 0;
 const upstreamPort = await freePort();
 const upstream = createServer(async (req, res) => {
@@ -66,7 +71,10 @@ const upstream = createServer(async (req, res) => {
   res.write(
     `event: response.output_text.delta\ndata: ${JSON.stringify({ type: 'response.output_text.delta', delta: `回答${streamCount}` })}\n\n`,
   );
-  if (streamCount === 1) await firstGate;
+  if (streamCount === 1) {
+    markFirstStarted();
+    await firstGate;
+  }
   res.write(
     `event: response.completed\ndata: ${JSON.stringify({
       type: 'response.completed',
@@ -101,18 +109,6 @@ const child = spawn(process.execPath, [join(root, 'server', 'index.mjs')], {
 });
 
 const base = `http://127.0.0.1:${port}`;
-const waitUp = async () => {
-  for (let i = 0; i < 80; i += 1) {
-    try {
-      const r = await fetch(`${base}/health/live`);
-      if (r.ok) return true;
-    } catch {
-      /* not yet */
-    }
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  return false;
-};
 
 const postChat = (conversationId) =>
   fetch(`${base}/chat`, {
@@ -126,7 +122,7 @@ const postChat = (conversationId) =>
   });
 
 try {
-  check('backend started', await waitUp());
+  check('backend started', await waitUp(base, { child }));
   const created = await fetch(`${base}/conversations`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -135,7 +131,7 @@ try {
 
   const first = await postChat(created.id);
   check('first turn starts', first.status === 200);
-  await new Promise((r) => setTimeout(r, 150));
+  await firstStarted;
 
   const second = await postChat(created.id);
   const secondBody = await second.json();
@@ -153,12 +149,8 @@ try {
   check('delete succeeds after the turn', del.status === 200);
 } finally {
   releaseFirst();
-  child.kill();
-  await new Promise((r) => {
-    if (child.exitCode !== null) return r();
-    child.once('exit', r);
-    setTimeout(r, 3000);
-  });
+  markFirstStarted();
+  await stopChild(child);
   upstream.closeAllConnections?.();
   await new Promise((r) => upstream.close(r));
   try {

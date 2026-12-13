@@ -8,6 +8,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { stopChild, waitUp } from './test-process.mjs';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const home = mkdtempSync(join(tmpdir(), 'pageask-img-home-'));
@@ -198,17 +199,6 @@ const child = spawn(process.execPath, [join(root, 'server', 'index.mjs')], {
 
 const base = `http://127.0.0.1:${port}`;
 const auth = { Authorization: `Bearer ${token}` };
-const waitUp = async () => {
-  for (let i = 0; i < 80; i += 1) {
-    try {
-      if ((await fetch(`${base}/health/live`)).ok) return true;
-    } catch {
-      /* not yet */
-    }
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  return false;
-};
 
 const toolOutputs = (body) =>
   (body?.input ?? [])
@@ -222,7 +212,7 @@ const imagesOfOutput = (output) =>
   typeof output === 'string' ? [] : (output ?? []).filter((p) => p.type === 'input_image');
 
 try {
-  check('backend started', await waitUp());
+  check('backend started', await waitUp(base, { child }));
 
   const page = {
     url: 'https://example.com/report',
@@ -308,12 +298,7 @@ try {
   check('a pruned reference resolves to null', storedImageBytes(PNG_HASH) === null);
   check('the store is empty after the sweep', imageFiles().length === 0, imageFiles().join(','));
 } finally {
-  child.kill();
-  await new Promise((r) => {
-    if (child.exitCode !== null) return r();
-    child.once('exit', r);
-    setTimeout(r, 3000);
-  });
+  await stopChild(child);
   upstream.closeAllConnections?.();
   await new Promise((r) => upstream.close(r));
   try {

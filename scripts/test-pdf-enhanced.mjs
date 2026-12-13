@@ -4,7 +4,6 @@
 // render_pdf_page + view_image integration. Run: node scripts/test-pdf-enhanced.mjs
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { once } from 'node:events';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
@@ -18,6 +17,7 @@ import {
   renderPdfPage,
 } from '../server/pdf.mjs';
 import { makeTestConfig } from './temp-config.mjs';
+import { waitForExit } from './test-process.mjs';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const sampleBytes = new Uint8Array(readFileSync(join(root, 'test', 'sample.pdf')));
@@ -110,7 +110,6 @@ const child = spawn(process.execPath, [join(root, 'server', 'index.mjs')], {
   env: process.env,
   stdio: ['ignore', 'pipe', 'pipe'],
 });
-const exited = once(child, 'exit');
 
 const base = `http://127.0.0.1:${port}`;
 const auth = { Authorization: `Bearer ${TOKEN}` };
@@ -279,8 +278,7 @@ try {
 } finally {
   if (child.exitCode === null) {
     await fetch(`${base}/api/shutdown`, { method: 'POST', headers: auth }).catch(() => {});
-    await Promise.race([exited, new Promise((r) => setTimeout(r, 3000))]);
-    if (child.exitCode === null) child.kill();
+    await waitForExit(child, 3000);
   }
   upstream.closeAllConnections?.();
   await new Promise((r) => upstream.close(r));

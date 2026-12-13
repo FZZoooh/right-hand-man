@@ -7,6 +7,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stopChild, waitUp } from './test-process.mjs';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const home = mkdtempSync(join(tmpdir(), 'pageask-host-home-'));
@@ -60,21 +61,8 @@ const get = (host, path) =>
     req.end();
   });
 
-const waitUp = async () => {
-  for (let i = 0; i < 80; i += 1) {
-    try {
-      const r = await fetch(`http://127.0.0.1:${port}/health/live`);
-      if (r.ok) return true;
-    } catch {
-      /* not yet */
-    }
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  return false;
-};
-
 try {
-  check('backend started', await waitUp());
+  check('backend started', await waitUp(`http://127.0.0.1:${port}`, { child }));
 
   const evil = await get('rebind.example', '/health/live');
   check('unknown Host returns 403', evil.status === 403, `${evil.status} ${evil.body}`);
@@ -90,12 +78,7 @@ try {
   check('malformed conversation id returns 400', badId.status === 400, `${badId.status} ${badId.body}`);
   check('malformed conversation id carries code request.bad_id', JSON.parse(badId.body).code === 'request.bad_id', badId.body);
 } finally {
-  child.kill();
-  await new Promise((r) => {
-    if (child.exitCode !== null) return r();
-    child.once('exit', r);
-    setTimeout(r, 3000);
-  });
+  await stopChild(child);
   try {
     rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     rmSync(data, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });

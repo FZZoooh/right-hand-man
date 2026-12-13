@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import { stopChild, waitUp } from './test-process.mjs';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const home = mkdtempSync(join(tmpdir(), 'pageask-inc-home-'));
@@ -84,18 +85,6 @@ const child = spawn(process.execPath, [join(root, 'server', 'index.mjs')], {
 });
 
 const base = `http://127.0.0.1:${port}`;
-const waitUp = async () => {
-  for (let i = 0; i < 80; i += 1) {
-    try {
-      const r = await fetch(`${base}/health/live`);
-      if (r.ok) return true;
-    } catch {
-      /* not yet */
-    }
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  return false;
-};
 
 const postJson = (path, body) =>
   fetch(`${base}${path}`, {
@@ -105,7 +94,7 @@ const postJson = (path, body) =>
   });
 
 try {
-  check('backend started', await waitUp());
+  check('backend started', await waitUp(base, { child }));
 
   const res = await postJson(
     '/chat',
@@ -130,12 +119,7 @@ try {
   check('bad /conversations JSON returns 400', badConv.status === 400, `${badConv.status} ${badConvBody.slice(0, 120)}`);
   check('error code matches', badConvBody.includes('"code":"request.bad_body"'), badConvBody.slice(0, 120));
 } finally {
-  child.kill();
-  await new Promise((r) => {
-    if (child.exitCode !== null) return r();
-    child.once('exit', r);
-    setTimeout(r, 3000);
-  });
+  await stopChild(child);
   upstream.closeAllConnections?.();
   await new Promise((r) => upstream.close(r));
 

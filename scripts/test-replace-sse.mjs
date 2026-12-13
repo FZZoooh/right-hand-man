@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startFakeReplaceUpstream } from './fake-replace-upstream.mjs';
+import { stopChild, waitUp } from './test-process.mjs';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const home = mkdtempSync(join(tmpdir(), 'pageask-replace-home-'));
@@ -50,18 +51,6 @@ const child = spawn(process.execPath, [join(root, 'server', 'index.mjs')], {
 });
 
 const base = `http://127.0.0.1:${port}`;
-const waitUp = async () => {
-  for (let i = 0; i < 80; i += 1) {
-    try {
-      const r = await fetch(`${base}/health/live`);
-      if (r.ok) return true;
-    } catch {
-      /* not yet */
-    }
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  return false;
-};
 
 const parseSse = (text) => {
   const events = [];
@@ -83,7 +72,7 @@ const parseSse = (text) => {
 };
 
 try {
-  check('backend started', await waitUp());
+  check('backend started', await waitUp(base, { child }));
 
   const res = await fetch(`${base}/chat`, {
     method: 'POST',
@@ -117,12 +106,7 @@ try {
   const last = stored.messages?.at(-1);
   check('the database stores the final text', last?.content === 'XY', JSON.stringify(last));
 } finally {
-  child.kill();
-  await new Promise((r) => {
-    if (child.exitCode !== null) return r();
-    child.once('exit', r);
-    setTimeout(r, 3000);
-  });
+  await stopChild(child);
   await upstream.close();
   try {
     rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });

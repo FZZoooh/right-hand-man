@@ -10,7 +10,26 @@ const PDFJS_ROOT = dirname(require.resolve('pdfjs-dist/package.json'));
 const CMAP_URL = join(PDFJS_ROOT, 'cmaps') + '/';
 const FONT_URL = join(PDFJS_ROOT, 'standard_fonts') + '/';
 
-const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+let pdfjs = null;
+let pdfjsLoading = null;
+
+// Defer loading pdfjs-dist (~100 ms) until a PDF operation actually runs so backend startup and
+// non-PDF callers/tests do not pay the import cost.
+async function loadPdfjs() {
+  if (pdfjs) return pdfjs;
+  if (!pdfjsLoading) {
+    pdfjsLoading = import('pdfjs-dist/legacy/build/pdf.mjs')
+      .then((mod) => {
+        pdfjs = mod;
+        return mod;
+      })
+      .catch((err) => {
+        pdfjsLoading = null;
+        throw err;
+      });
+  }
+  return pdfjsLoading;
+}
 
 /** Hard caps on initial extraction pages and total chars so one oversized PDF cannot blow up memory/context. */
 export const MAX_PAGES = 400;
@@ -53,9 +72,11 @@ function throwIfCancelled(signal) {
 
 async function openPdfDocument(bytes, signal) {
   throwIfCancelled(signal);
+  const lib = await loadPdfjs();
+  throwIfCancelled(signal);
   let loadingTask;
   try {
-    loadingTask = pdfjs.getDocument({
+    loadingTask = lib.getDocument({
       // Always copy into a fresh Uint8Array: pdfjs can transfer/detach the underlying ArrayBuffer.
       data: new Uint8Array(bytes),
       cMapUrl: CMAP_URL,

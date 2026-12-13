@@ -34,10 +34,8 @@ const upstream = createServer((req, res) => {
   req.on('end', () => {
     if (req.url.endsWith('/responses')) {
       const body = JSON.parse(raw || '{}');
-      const userText = (body.input ?? [])
-        .filter((i) => i?.role === 'user')
-        .map((i) => i.content?.[0]?.text ?? '')
-        .join(' ');
+      const lastUser = (body.input ?? []).filter((i) => i?.role === 'user').at(-1);
+      const userText = lastUser?.content?.[0]?.text ?? '';
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       if (userText.includes('TOOL')) {
         res.write(
@@ -58,9 +56,11 @@ const upstream = createServer((req, res) => {
       if (userText.includes('SLOW')) {
         res.write(sse('response.output_text.delta', { delta: '第一段' }));
         // Never send completed; wait for the client to abort
-        setTimeout(() => {
+        const timer = setTimeout(() => {
           if (!res.destroyed) res.end();
         }, 5000);
+        timer.unref();
+        res.on('close', () => clearTimeout(timer));
         return;
       }
       if (userText.includes('OK')) {
@@ -123,14 +123,14 @@ process.on('exit', () => {
 });
 
 const base = `http://127.0.0.1:${backendPort}`;
-for (let i = 0; i < 50; i += 1) {
+for (let i = 0; i < 250; i += 1) {
   try {
     const r = await fetch(`${base}/health`);
     if (r.ok) break;
   } catch {
     // not up yet
   }
-  await new Promise((r) => setTimeout(r, 100));
+  await new Promise((r) => setTimeout(r, 20));
 }
 
 /** Send one chat turn, abort once stopAfter matches; returns the events received and the conversationId */
@@ -196,12 +196,12 @@ function check(name, fn) {
 // 1) Abort while the tool is executing
 const toolRun = await chat('TOOL', (event, data) => event === 'tool' && data.phase === 'start');
 let toolConv = null;
-for (let i = 0; i < 30; i += 1) {
+for (let i = 0; i < 150; i += 1) {
   toolConv = getConversation(toolRun.conversationId);
   const assistant = toolConv.messages.find((m) => m.role === 'assistant');
   const tools = toolConv.messages.filter((m) => m.role === 'tool');
   if (assistant?.toolCalls?.length === 2 && tools.length === 2) break;
-  await new Promise((r) => setTimeout(r, 100));
+  await new Promise((r) => setTimeout(r, 20));
 }
 check('tool round: both assistant calls get a tool row', () => {
   const assistant = toolConv.messages.find((m) => m.role === 'assistant');
@@ -221,10 +221,10 @@ check('tool round: unexecuted calls get a placeholder output', () => {
 // 2) Abort midway through the content stream
 const slowRun = await chat('SLOW', (event) => event === 'content');
 let slowConv = getConversation(slowRun.conversationId);
-for (let i = 0; i < 50; i += 1) {
+for (let i = 0; i < 250; i += 1) {
   const assistant = slowConv.messages.find((m) => m.role === 'assistant');
   if (assistant?.aborted) break;
-  await new Promise((r) => setTimeout(r, 100));
+  await new Promise((r) => setTimeout(r, 20));
   slowConv = getConversation(slowRun.conversationId);
 }
 check('answer abort: emitted text is stored and marked aborted', () => {
@@ -239,7 +239,10 @@ const follow = await chat('OK', (event) => event === 'done', slowRun.conversatio
 check('the conversation continues after an abort', () => {
   const errors = follow.events.filter((e) => e.event === 'error');
   assert.equal(errors.length, 0, errors.map((e) => e.data.message).join('; '));
-  assert.ok(follow.events.some((e) => e.event === 'done'));
+  const doneEvent = follow.events.find((e) => e.event === 'done');
+  assert.ok(doneEvent, 'missing done event');
+  assert.equal(doneEvent.data.aborted, false);
+  assert.equal(doneEvent.data.message?.content, '好的');
 });
 
 upstream.close();

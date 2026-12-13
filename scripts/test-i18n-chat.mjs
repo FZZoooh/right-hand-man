@@ -7,6 +7,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stopChild, waitUp } from './test-process.mjs';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const home = mkdtempSync(join(tmpdir(), 'pageask-i18n-home-'));
@@ -97,18 +98,6 @@ const child = spawn(process.execPath, [join(root, 'server', 'index.mjs')], {
 });
 
 const base = `http://127.0.0.1:${port}`;
-const waitUp = async () => {
-  for (let i = 0; i < 80; i += 1) {
-    try {
-      const r = await fetch(`${base}/health/live`);
-      if (r.ok) return true;
-    } catch {
-      /* not yet */
-    }
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  return false;
-};
 
 const send = async (locale) => {
   const before = requests.length;
@@ -126,7 +115,7 @@ const send = async (locale) => {
 };
 
 try {
-  check('backend started', await waitUp());
+  check('backend started', await waitUp(base, { child }));
 
   const zh = await send('zh-CN');
   const zhAnswer = zh.find((r) => r.body.stream);
@@ -146,12 +135,7 @@ try {
   check('en-US page info rides in the developer message', Boolean(enDev) && enDev.content?.[0]?.text?.includes('source="page-metadata"'));
   check('both locales share identical answer instructions', zhAnswer?.body.instructions === enAnswer?.body.instructions);
 } finally {
-  child.kill();
-  await new Promise((r) => {
-    if (child.exitCode !== null) return r();
-    child.once('exit', r);
-    setTimeout(r, 3000);
-  });
+  await stopChild(child);
   upstream.closeAllConnections?.();
   await new Promise((r) => upstream.close(r));
   try {

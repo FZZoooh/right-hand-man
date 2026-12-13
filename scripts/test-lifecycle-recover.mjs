@@ -65,7 +65,7 @@ async function waitFor(fn, timeoutMs = 8000) {
       /* not up yet */
     }
     if (Date.now() > deadline) return false;
-    await new Promise((r) => setTimeout(r, 120));
+    await new Promise((r) => setTimeout(r, 25));
   }
 }
 
@@ -85,6 +85,7 @@ async function stopServer(child) {
   child.kill();
   await new Promise((resolve) => {
     const t = setTimeout(resolve, 3000);
+    t.unref();
     child.once('exit', () => {
       clearTimeout(t);
       resolve();
@@ -203,7 +204,6 @@ check('the first instance is still running after the second exits', () => assert
 check('the second instance leaves run.json in place', () => assert.ok(existsSync(join(dataDir, 'run.json'))));
 
 await stopServer(child);
-await new Promise((r) => setTimeout(r, 500));
 
 const port2 = await freePort();
 child = startServer(port2);
