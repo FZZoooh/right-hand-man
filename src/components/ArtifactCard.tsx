@@ -8,11 +8,12 @@ import type { MathClickAction } from '@/lib/settings';
 // Defer the dependency to avoid a Card -> MarkdownView -> Card import cycle.
 const MarkdownPreview = lazy(() => import('./MarkdownView').then(({ MarkdownView }) => ({ default: MarkdownView })));
 
-function ArtifactPreview({ name, content, restoreFocus, mathClickAction, showToast, onClose }: {
+function ArtifactPreview({ name, content, restoreFocus, mathClickAction, codeWrap, showToast, onClose }: {
   name: string;
   content: ArtifactPreviewContent;
   restoreFocus: HTMLElement | null;
   mathClickAction: MathClickAction;
+  codeWrap: boolean;
   showToast: (message: string) => void;
   onClose: () => void;
 }) {
@@ -112,7 +113,7 @@ function ArtifactPreview({ name, content, restoreFocus, mathClickAction, showToa
           >
             {content.kind === 'markdown' && (
               <Suspense fallback={<div className="artifact-preview-notice">{t('artifact.loading')}</div>}>
-                <MarkdownPreview text={content.source} mathClickAction={mathClickAction} showToast={showToast} />
+                <MarkdownPreview text={content.source} mathClickAction={mathClickAction} codeWrap={codeWrap} showToast={showToast} />
               </Suspense>
             )}
             {content.kind === 'code' && (
@@ -294,6 +295,7 @@ export const ArtifactCard = memo(function ArtifactCard({ name, artifacts }: { na
           content={preview.content}
           restoreFocus={openerRef.current}
           mathClickAction={settings.mathClickAction}
+          codeWrap={settings.codeWrap}
           showToast={showToast}
           onClose={closePreview}
         />

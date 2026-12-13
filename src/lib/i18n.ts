@@ -195,9 +195,11 @@ export const zhCN = {
   'math.quote': '引用',
   'math.close': '关闭',
 
-  // 代码块头部（语言标签 + 复制按钮）
+  // 代码块头部（语言标签 + 换行切换 + 复制按钮）
   'code.copy': '复制代码',
   'code.copied': '已复制',
+  'code.wrap': '自动换行',
+  'code.nowrap': '取消换行',
 
   // 错误
   'error.unreachable': '连接后端 {baseUrl} 失败，请先启动后端',
@@ -284,7 +286,6 @@ export const zhCN = {
   'settings.remoteConfirm': '后端不在本机（{host}）。页面正文、选区和截图会离开这台电脑，仍然保存？',
   'settings.token': '访问令牌',
   'settings.tokenPlaceholder': '后端未设置 token 则留空',
-  'settings.tokenHint': '与后端配置文件中的 token 一致',
   'settings.save': '保存',
   'settings.saving': '保存中…',
   'settings.test': '测试',
@@ -293,10 +294,11 @@ export const zhCN = {
   'settings.verboseHint': '展示页面卡片、思考过程、工具调用与用量',
   'settings.renderUserMarkdown': '渲染用户消息格式',
   'settings.renderUserMarkdownHint': '在用户消息中渲染 Markdown 与 LaTeX 公式',
+  'settings.codeWrap': '代码块默认换行',
+  'settings.codeWrapHint': '长代码行自动折行显示，减少横向滚动',
   'settings.pasteAsFile': '长文本转为附件',
   'settings.pasteAsFileHint': '粘贴内容较长时自动转为 .txt 附件',
   'settings.pasteAsFileWords': '字数阈值',
-  'settings.pasteAsFileWordsHint': '达到此字数时转为附件',
   'settings.pasteAsFileWordsInvalid': '字数阈值必须是正整数',
   'answer.thinking': '正在思考…',
   'answer.truncated': '本轮被中断，回答可能不完整',

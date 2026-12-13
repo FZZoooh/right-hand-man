@@ -14,6 +14,7 @@ interface PageCardProps {
   backendUrl?: string;
   token?: string;
   mathClickAction?: MathClickAction;
+  codeWrap?: boolean;
   showToast?: (message: string) => void;
   onToggle: () => void;
   onClose: () => void;
@@ -46,6 +47,7 @@ export function PageCard({
   backendUrl,
   token,
   mathClickAction,
+  codeWrap,
   showToast,
   onToggle,
   onClose,
@@ -274,6 +276,7 @@ export function PageCard({
                   text={displayedText}
                   baseUrl={page.url}
                   mathClickAction={mathClickAction}
+                  codeWrap={codeWrap}
                   showToast={showToast}
                 />
                 {page.truncated && !page.pdfId && (

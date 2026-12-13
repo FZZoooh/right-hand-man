@@ -164,6 +164,7 @@ function renderUserText(
     baseUrl?: string;
     onQuoteMath?: (source: string) => void;
     mathClickAction?: Settings['mathClickAction'];
+    codeWrap?: boolean;
     showToast?: (message: string) => void;
   },
 ) {
@@ -188,6 +189,7 @@ function renderUserText(
           baseUrl={markdown.baseUrl}
           onQuoteMath={markdown.onQuoteMath}
           mathClickAction={markdown.mathClickAction}
+          codeWrap={markdown.codeWrap}
           showToast={markdown.showToast}
         />
       );
@@ -1728,6 +1730,7 @@ export default function App() {
               backendUrl={settings?.backendUrl}
               token={settings?.token}
               mathClickAction={settings?.mathClickAction}
+              codeWrap={settings?.codeWrap}
               showToast={showToast}
               onToggle={() => {
                 setQuoteMenu(null);
@@ -1918,6 +1921,7 @@ export default function App() {
                                   baseUrl: page?.url,
                                   onQuoteMath: insertQuoteChip,
                                   mathClickAction: settings.mathClickAction,
+                                  codeWrap: settings.codeWrap,
                                   showToast,
                                 }
                               : undefined,
@@ -2017,6 +2021,7 @@ export default function App() {
                               baseUrl={page?.url}
                               onQuoteMath={insertQuoteChip}
                               mathClickAction={settings?.mathClickAction}
+                              codeWrap={settings?.codeWrap}
                               showToast={showToast}
                               artifacts={settings && conversationId
                                 ? { settings, conversationId, showToast, quoteFile: insertFileChip }

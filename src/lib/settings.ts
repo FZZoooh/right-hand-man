@@ -30,6 +30,8 @@ export interface Settings {
   mathClickAction: MathClickAction;
   /** Render Markdown and LaTeX inside sent user message bubbles */
   renderUserMarkdown: boolean;
+  /** Wrap long lines inside fenced code blocks by default */
+  codeWrap: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -43,6 +45,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pasteAsFileWords: 2000,
   mathClickAction: 'popup',
   renderUserMarkdown: false,
+  codeWrap: false,
 };
 
 export function validPasteWords(n: unknown): n is number {
@@ -67,6 +70,7 @@ function pick(raw: Partial<Settings> | undefined): Settings {
     pasteAsFileWords: validPasteWords(pasteWords) ? pasteWords : DEFAULT_SETTINGS.pasteAsFileWords,
     mathClickAction: raw?.mathClickAction === 'direct' ? 'direct' : 'popup',
     renderUserMarkdown: raw?.renderUserMarkdown === true,
+    codeWrap: raw?.codeWrap === true,
   };
 }
 

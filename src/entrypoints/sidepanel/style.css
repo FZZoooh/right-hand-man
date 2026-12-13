@@ -206,8 +206,8 @@
 
 /* Scrollbar: subtle thumb that darkens on hover */
 *::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 12px;
+  height: 12px;
 }
 
 *::-webkit-scrollbar-track {
@@ -215,7 +215,7 @@
 }
 
 *::-webkit-scrollbar-thumb {
-  border: 3px solid transparent;
+  border: 2px solid transparent;
   border-radius: 9999px;
   background-color: var(--sb-thumb);
   background-clip: padding-box;
@@ -1605,10 +1605,21 @@ button:disabled {
   user-select: none;
 }
 
-.md .md-code-head .icon-btn {
+.md .md-code-actions {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.md .md-code-head .icon-btn {
   width: 26px;
   height: 26px;
+}
+
+.md .md-code-head .icon-btn[aria-pressed='true'] {
+  color: var(--md-sys-color-primary);
+  background: color-mix(in srgb, var(--md-sys-color-primary) 12%, transparent);
 }
 
 .md .md-code-head .icon {
@@ -1621,6 +1632,15 @@ button:disabled {
   border: 0;
   border-radius: 0;
   background: none;
+}
+
+.md .md-code.is-wrapped pre {
+  overflow-x: hidden;
+}
+
+.md .md-code.is-wrapped pre code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .md blockquote {

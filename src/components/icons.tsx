@@ -109,6 +109,15 @@ export function IconCopy({ className }: Props) {
   );
 }
 
+/** Material Symbols Rounded: wrap_text */
+export function IconWrap({ className }: Props) {
+  return (
+    <svg {...base} className={cx('icon', className)}>
+      <path d="M4 6a1 1 0 0 1 1-1h14a1 1 0 1 1 0 2H5a1 1 0 0 1-1-1Zm0 6a1 1 0 0 1 1-1h11.5a3.5 3.5 0 1 1 0 7H14.4l.8.8a1 1 0 1 1-1.4 1.4l-2.5-2.5a1 1 0 0 1 0-1.4l2.5-2.5a1 1 0 1 1 1.4 1.4l-.8.8h2.1a1.5 1.5 0 0 0 0-3H5a1 1 0 0 1-1-1Zm0 6a1 1 0 0 1 1-1h3a1 1 0 1 1 0 2H5a1 1 0 0 1-1-1Z" />
+    </svg>
+  );
+}
+
 /** Material Symbols Rounded: edit */
 export function IconEdit({ className }: Props) {
   return (

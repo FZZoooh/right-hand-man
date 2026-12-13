@@ -192,9 +192,11 @@ export const enUS = {
   'math.quote': 'Quote',
   'math.close': 'Close',
 
-  // Code block header (language label + copy button)
+  // Code block header (language label + wrap toggle + copy button)
   'code.copy': 'Copy code',
   'code.copied': 'Copied',
+  'code.wrap': 'Wrap lines',
+  'code.nowrap': 'Unwrap lines',
 
   // Client-side errors
   'error.unreachable': 'Could not reach the backend at {baseUrl}. Start it first.',
@@ -283,7 +285,6 @@ export const enUS = {
     'The backend is not on this machine ({host}). Page text, selections, and screenshots will leave this computer. Save anyway?',
   'settings.token': 'Access token',
   'settings.tokenPlaceholder': 'Leave blank if the backend has no token',
-  'settings.tokenHint': "Must match the token in the backend's settings",
   'settings.save': 'Save',
   'settings.saving': 'Saving…',
   'settings.test': 'Test',
@@ -292,10 +293,11 @@ export const enUS = {
   'settings.verboseHint': 'Page card, thinking, tools, and usage',
   'settings.renderUserMarkdown': 'Render Markdown in user messages',
   'settings.renderUserMarkdownHint': 'Format Markdown and LaTeX math in your messages',
+  'settings.codeWrap': 'Wrap code blocks by default',
+  'settings.codeWrapHint': 'Wrap long lines inside code blocks to reduce horizontal scrolling',
   'settings.pasteAsFile': 'Attach long pastes as files',
   'settings.pasteAsFileHint': 'Turn long pasted text into a .txt file',
   'settings.pasteAsFileWords': 'Word limit',
-  'settings.pasteAsFileWordsHint': 'Convert pastes that reach this word count',
   'settings.pasteAsFileWordsInvalid': 'Word limit must be a positive whole number',
   'answer.thinking': 'Thinking…',
   'answer.truncated': 'This turn was interrupted; the answer may be incomplete',

@@ -21,13 +21,14 @@ import { splitArtifactMarkdown } from '@/lib/artifact-tags.mjs';
 import type { ArtifactContext } from '@/lib/artifacts';
 import type { MathClickAction } from '@/lib/settings';
 import { ArtifactCard } from './ArtifactCard';
-import { IconCheck, IconClose, IconCopy, IconQuote } from './icons';
+import { IconCheck, IconClose, IconCopy, IconQuote, IconWrap } from './icons';
 
 // Keep the MathML annotation: it carries the original TeX, which the formula popup copies and quotes.
 const rehypePlugins = [[rehypeKatex, { throwOnError: false, strict: false, output: 'htmlAndMathml' }]] as const;
 
 const BaseUrlContext = createContext<string | undefined>(undefined);
 const ArtifactRenderContext = createContext<ArtifactContext | undefined>(undefined);
+const CodeWrapDefaultContext = createContext<boolean>(false);
 
 /**
  * Allow only protocols that are safe to open; `javascript:` / `data:` / `blob:` fall back to plain text.
@@ -130,6 +131,9 @@ const CodeBlock = memo(function CodeBlock({ node, children }: { node?: HastNode;
   const [copied, setCopied] = useState(false);
   const copiedTimer = useRef<number | null>(null);
   const artifacts = useContext(ArtifactRenderContext);
+  const defaultWrap = useContext(CodeWrapDefaultContext);
+  const [wrapOverride, setWrapOverride] = useState<boolean | null>(null);
+  const wrapped = wrapOverride ?? defaultWrap;
 
   useEffect(() => () => {
     if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
@@ -171,19 +175,32 @@ const CodeBlock = memo(function CodeBlock({ node, children }: { node?: HastNode;
 
   if (!info) return <pre>{children}</pre>;
   const label = highlighted?.label ?? info.language?.toLowerCase() ?? '';
+  const wrapLabel = wrapped ? t('code.nowrap') : t('code.wrap');
   return (
-    <div className="md-code">
+    <div className={`md-code${wrapped ? ' is-wrapped' : ''}`}>
       <div className="md-code-head">
         {label && <span className="md-code-lang">{label}</span>}
-        <button
-          type="button"
-          className="icon-btn"
-          title={copied ? t('code.copied') : t('code.copy')}
-          aria-label={copied ? t('code.copied') : t('code.copy')}
-          onClick={copy}
-        >
-          {copied ? <IconCheck /> : <IconCopy />}
-        </button>
+        <div className="md-code-actions">
+          <button
+            type="button"
+            className="icon-btn"
+            aria-pressed={wrapped}
+            title={wrapLabel}
+            aria-label={wrapLabel}
+            onClick={() => setWrapOverride((prev) => !(prev ?? defaultWrap))}
+          >
+            <IconWrap />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            title={copied ? t('code.copied') : t('code.copy')}
+            aria-label={copied ? t('code.copied') : t('code.copy')}
+            onClick={copy}
+          >
+            {copied ? <IconCheck /> : <IconCopy />}
+          </button>
+        </div>
       </div>
       <pre>
         <code className={info.language ? `language-${info.language}` : undefined}>
@@ -282,6 +299,7 @@ export const MarkdownView = memo(function MarkdownView({
   baseUrl,
   onQuoteMath,
   mathClickAction = 'popup',
+  codeWrap = false,
   showToast,
   artifacts,
 }: {
@@ -292,6 +310,8 @@ export const MarkdownView = memo(function MarkdownView({
   onQuoteMath?: (source: string) => void;
   /** Formula click behavior: popup opens the preview/action menu; direct copies on left-click and quotes on right-click */
   mathClickAction?: MathClickAction;
+  /** Wrap long lines inside fenced code blocks by default */
+  codeWrap?: boolean;
   /** Toast feedback for direct-copy mode */
   showToast?: (message: string) => void;
   /** Supply only for assistant answers; protocol tags elsewhere remain ordinary Markdown. */
@@ -434,14 +454,16 @@ export const MarkdownView = memo(function MarkdownView({
 
   return (
     <BaseUrlContext.Provider value={baseUrl}>
-      <ArtifactRenderContext.Provider value={artifactContext}>
-        <div className="md" onClick={onMathClick} onContextMenu={onMathContextMenu}>
-          {split.blocks.map((block, index) => (
-            <MarkdownBlock key={index} text={block} artifacts={artifactsEnabled} />
-          ))}
-          {tailRender ? <MarkdownBlock key="tail" text={tailRender} artifacts={artifactsEnabled} /> : null}
-        </div>
-      </ArtifactRenderContext.Provider>
+      <CodeWrapDefaultContext.Provider value={codeWrap}>
+        <ArtifactRenderContext.Provider value={artifactContext}>
+          <div className="md" onClick={onMathClick} onContextMenu={onMathContextMenu}>
+            {split.blocks.map((block, index) => (
+              <MarkdownBlock key={index} text={block} artifacts={artifactsEnabled} />
+            ))}
+            {tailRender ? <MarkdownBlock key="tail" text={tailRender} artifacts={artifactsEnabled} /> : null}
+          </div>
+        </ArtifactRenderContext.Provider>
+      </CodeWrapDefaultContext.Provider>
       {popup &&
         createPortal(
           // Click-to-close lives on the scrim with an exact-target check, not on a document

@@ -120,6 +120,7 @@ export function SettingsPanel({ value, onDone, showToast }: Props) {
       pasteAsFileWords: pasteWordsOk ? pasteWords : value.pasteAsFileWords,
       mathClickAction: draft.mathClickAction,
       renderUserMarkdown: draft.renderUserMarkdown,
+      codeWrap: draft.codeWrap,
     };
   };
 
@@ -245,6 +246,13 @@ export function SettingsPanel({ value, onDone, showToast }: Props) {
             onChange={(checked) => patch({ renderUserMarkdown: checked })}
           />
 
+          <M3SwitchRow
+            label={t('settings.codeWrap')}
+            hint={t('settings.codeWrapHint')}
+            checked={draft.codeWrap}
+            onChange={(checked) => patch({ codeWrap: checked })}
+          />
+
           <div className="field">
             <span>{t('settings.mathClickAction')}</span>
             <div className="m3-btn-group" role="group" aria-label={t('settings.mathClickAction')}>
@@ -285,7 +293,6 @@ export function SettingsPanel({ value, onDone, showToast }: Props) {
                 aria-invalid={!pasteWordsOk}
                 onChange={(e) => setPasteWordsText(e.target.value)}
               />
-              <small>{t('settings.pasteAsFileWordsHint')}</small>
             </label>
           )}
         </div>
@@ -314,7 +321,6 @@ export function SettingsPanel({ value, onDone, showToast }: Props) {
               autoComplete="off"
               placeholder={t('settings.tokenPlaceholder')}
             />
-            <small>{t('settings.tokenHint')}</small>
           </label>
 
           {/* API key / upstream URL / default model live in the backend; this is only the way in */}
