@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import Markdown from 'react-markdown';
+import { artifactRemarkPlugins, remarkPlugins } from '../src/lib/markdown-plugins.mjs';
 import { normalizeDisplayMath, splitStreamingMarkdown } from '../src/lib/markdown-stream.mjs';
 
 function check(name, input, blocks, tail) {
@@ -81,6 +85,46 @@ check(
   'intro\n\n\\[\nx = 1\n\ny = 2\n\\]\n\ntail',
   ['intro', '\\[\nx = 1\n\ny = 2\n\\]'],
   'tail',
+);
+
+function renderMarkdown(input, plugins = remarkPlugins) {
+  return renderToStaticMarkup(createElement(Markdown, { remarkPlugins: plugins }, normalizeDisplayMath(input)));
+}
+
+assert.equal(
+  renderMarkdown('**Spam（垃圾内容/垃圾信息）**原指未经请求'),
+  '<p><strong>Spam（垃圾内容/垃圾信息）</strong>原指未经请求</p>',
+  'closing punctuation before CJK strong delimiter',
+);
+assert.equal(
+  renderMarkdown('这是**“垃圾邮件”**的意思'),
+  '<p>这是<strong>“垃圾邮件”</strong>的意思</p>',
+  'opening and closing punctuation inside CJK strong delimiter',
+);
+assert.equal(
+  renderMarkdown('*注意（重要）*请查看'),
+  '<p><em>注意（重要）</em>请查看</p>',
+  'closing punctuation before CJK emphasis delimiter',
+);
+assert.equal(
+  renderMarkdown('~~旧版（已废弃）~~新版与这是~~“旧称”~~新称'),
+  '<p><del>旧版（已废弃）</del>新版与这是<del>“旧称”</del>新称</p>',
+  'CJK punctuation inside GFM strikethrough delimiters',
+);
+assert.equal(
+  renderMarkdown('`**Spam（垃圾内容）**原指`'),
+  '<p><code>**Spam（垃圾内容）**原指</code></p>',
+  'inline code is unaffected by CJK emphasis rules',
+);
+assert.equal(
+  renderMarkdown('foo_bar_baz'),
+  '<p>foo_bar_baz</p>',
+  'intraword underscores in ASCII stay literal',
+);
+assert.match(
+  renderMarkdown('<artifact name="report.md"/>\n**总结（中文）**如下', artifactRemarkPlugins),
+  /<strong>总结（中文）<\/strong>如下/,
+  'CJK emphasis works after artifact tag reparse',
 );
 
 console.log('markdown-stream: all checks passed');

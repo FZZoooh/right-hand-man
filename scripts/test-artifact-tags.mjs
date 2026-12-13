@@ -2,18 +2,15 @@ import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import Markdown from 'react-markdown';
-import remarkBreaks from 'remark-breaks';
-import remarkGfm from 'remark-gfm';
-import remarkMath from 'remark-math';
-import { artifactName, remarkArtifactTags, splitArtifactMarkdown } from '../src/lib/artifact-tags.mjs';
+import { artifactName, splitArtifactMarkdown } from '../src/lib/artifact-tags.mjs';
+import { artifactRemarkPlugins, remarkPlugins } from '../src/lib/markdown-plugins.mjs';
 import { normalizeDisplayMath } from '../src/lib/markdown-stream.mjs';
 
 const tag = '<artifact name="report.md"/>';
-const plugins = [remarkArtifactTags, remarkGfm, remarkMath, remarkBreaks];
 function render(text, enabled = true) {
   const names = [];
   const html = renderToStaticMarkup(createElement(Markdown, {
-    remarkPlugins: enabled ? plugins : plugins.slice(1),
+    remarkPlugins: enabled ? artifactRemarkPlugins : remarkPlugins,
     components: {
       div: ({ node, children }) => {
         const name = node.properties['data-artifact-name'];

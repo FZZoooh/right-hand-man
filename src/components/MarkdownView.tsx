@@ -14,24 +14,20 @@ import { createPortal } from 'react-dom';
 import katex from 'katex';
 import Markdown, { type Components } from 'react-markdown';
 import rehypeKatex from 'rehype-katex';
-import remarkBreaks from 'remark-breaks';
-import remarkGfm from 'remark-gfm';
-import remarkMath from 'remark-math';
 import { splitStreamingMarkdown, normalizeDisplayMath } from '@/lib/markdown-stream.mjs';
+import { artifactRemarkPlugins, remarkPlugins } from '@/lib/markdown-plugins.mjs';
 import { t } from '@/lib/i18n';
-import { remarkArtifactTags, splitArtifactMarkdown } from '@/lib/artifact-tags.mjs';
+import { splitArtifactMarkdown } from '@/lib/artifact-tags.mjs';
 import type { ArtifactContext } from '@/lib/artifacts';
 import type { MathClickAction } from '@/lib/settings';
 import { ArtifactCard } from './ArtifactCard';
 import { IconCheck, IconClose, IconCopy, IconQuote } from './icons';
 
 // Keep the MathML annotation: it carries the original TeX, which the formula popup copies and quotes.
-const remarkPlugins = [remarkGfm, remarkMath, remarkBreaks];
 const rehypePlugins = [[rehypeKatex, { throwOnError: false, strict: false, output: 'htmlAndMathml' }]] as const;
 
 const BaseUrlContext = createContext<string | undefined>(undefined);
 const ArtifactRenderContext = createContext<ArtifactContext | undefined>(undefined);
-const artifactRemarkPlugins = [remarkArtifactTags, ...remarkPlugins];
 
 /**
  * Allow only protocols that are safe to open; `javascript:` / `data:` / `blob:` fall back to plain text.
