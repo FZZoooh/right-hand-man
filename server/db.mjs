@@ -106,6 +106,7 @@ db.exec(`
     ['response_id', 'TEXT'],
     ['page_context', 'TEXT'],
     ['format_version', 'INTEGER'],
+    ['search_queries', 'TEXT'],
   ];
   for (const [name, ddl] of wanted) {
     if (!have.has(name)) db.exec(`ALTER TABLE messages ADD COLUMN ${name} ${ddl}`);
@@ -256,6 +257,15 @@ export function touchConversation(id, { title } = {}) {
   } else {
     db.prepare('UPDATE conversations SET updated_at = ? WHERE id = ?').run(ts, id);
   }
+}
+
+/** Attach suggested verification search queries to an existing assistant message row. */
+export function setMessageSearchQueries(id, queries) {
+  const clean = Array.isArray(queries)
+    ? queries.filter((q) => typeof q === 'string' && q.trim()).map((q) => q.trim())
+    : [];
+  const encoded = clean.length ? JSON.stringify(clean) : null;
+  db.prepare('UPDATE messages SET search_queries = ? WHERE id = ?').run(encoded, id);
 }
 
 /* ---------------- messages ---------------- */
@@ -1160,7 +1170,14 @@ function toMessage(row) {
     toolFailed: row.tool_failed == null ? null : Boolean(row.tool_failed),
     imagePath: row.image_path ?? null,
     aborted: Boolean(row.aborted),
+    ...(row.search_queries ? { searchQueries: parseStringArray(row.search_queries) } : {}),
   };
+}
+
+function parseStringArray(text) {
+  const parsed = safeJson(text);
+  if (!Array.isArray(parsed)) return [];
+  return parsed.filter((q) => typeof q === 'string' && q.trim()).map((q) => q.trim());
 }
 
 function safeJson(text) {

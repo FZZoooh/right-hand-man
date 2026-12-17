@@ -10,6 +10,24 @@ export type ThemePreference = 'auto' | 'light' | 'dark';
 /** Formula click behavior: popup opens the preview/action menu; direct copies on left-click and quotes on right-click */
 export type MathClickAction = 'popup' | 'direct';
 
+/** Default search engine opened when clicking a suggested verification query */
+export type SearchEngine = 'google' | 'bing' | 'duckduckgo' | 'baidu';
+
+export function searchEngineUrl(engine: SearchEngine, query: string): string {
+  const q = encodeURIComponent(query);
+  switch (engine) {
+    case 'bing':
+      return `https://www.bing.com/search?q=${q}`;
+    case 'duckduckgo':
+      return `https://duckduckgo.com/?q=${q}`;
+    case 'baidu':
+      return `https://www.baidu.com/s?wd=${q}`;
+    case 'google':
+    default:
+      return `https://www.google.com/search?q=${q}`;
+  }
+}
+
 export interface Settings {
   /** Local backend address, e.g. http://127.0.0.1:8787 */
   backendUrl: string;
@@ -32,6 +50,10 @@ export interface Settings {
   renderUserMarkdown: boolean;
   /** Wrap long lines inside fenced code blocks by default */
   codeWrap: boolean;
+  /** Ask the backend for follow-up search queries after each completed answer (makes an extra model request) */
+  suggestQueries: boolean;
+  /** Default search engine when opening a suggested query */
+  searchEngine: SearchEngine;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -46,6 +68,8 @@ export const DEFAULT_SETTINGS: Settings = {
   mathClickAction: 'popup',
   renderUserMarkdown: false,
   codeWrap: false,
+  suggestQueries: false,
+  searchEngine: 'google',
 };
 
 export function validPasteWords(n: unknown): n is number {
@@ -71,6 +95,11 @@ function pick(raw: Partial<Settings> | undefined): Settings {
     mathClickAction: raw?.mathClickAction === 'direct' ? 'direct' : 'popup',
     renderUserMarkdown: raw?.renderUserMarkdown === true,
     codeWrap: raw?.codeWrap === true,
+    suggestQueries: raw?.suggestQueries === true,
+    searchEngine:
+      raw?.searchEngine === 'bing' || raw?.searchEngine === 'duckduckgo' || raw?.searchEngine === 'baidu'
+        ? raw.searchEngine
+        : 'google',
   };
 }
 

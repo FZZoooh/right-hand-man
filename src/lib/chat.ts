@@ -39,6 +39,8 @@ export interface StoredMessage {
   aborted?: boolean;
   /** User rows only: files sent with this question, in display order */
   attachments?: Attachment[];
+  /** Assistant rows only: suggested search queries for verifying factual claims */
+  searchQueries?: string[];
 }
 
 export interface ToolCall {
@@ -106,7 +108,9 @@ export type ChatEvent =
     }
   | { type: 'error'; message: string; code?: string; params?: Record<string, string | number> }
   /** Title the server generates after the first Q&A round */
-  | { type: 'title'; conversationId: string; title: string };
+  | { type: 'title'; conversationId: string; title: string }
+  /** Follow-up search queries the server suggests after a completed answer */
+  | { type: 'suggestions'; conversationId: string; messageId: string; queries: string[] };
 
 /* ---------------- Basic requests ---------------- */
 
@@ -241,6 +245,8 @@ export interface ChatRequest {
   editMessageId?: string;
   /** UI language: the backend answers and titles in this language instead of always using Chinese */
   locale?: 'zh-CN' | 'en-US';
+  /** When true, ask the backend to generate follow-up verification search queries after the answer */
+  suggestQueries?: boolean;
   signal?: AbortSignal;
 }
 
@@ -255,6 +261,7 @@ export async function* streamChat(req: ChatRequest): AsyncGenerator<ChatEvent> {
         regenerate: req.regenerate ? true : undefined,
         editMessageId: req.editMessageId,
         locale: req.locale,
+        suggestQueries: req.suggestQueries ? true : undefined,
         page: {
           url: req.page.url,
           pageUrl: req.page.pageUrl,
@@ -417,6 +424,16 @@ export async function* streamChat(req: ChatRequest): AsyncGenerator<ChatEvent> {
             const conversationId = text(payload.conversationId);
             const title = text(payload.title);
             if (conversationId && title) yield { type: 'title', conversationId, title };
+            break;
+          }
+          case 'suggestions': {
+            const conversationId = text(payload.conversationId);
+            const messageId = text(payload.messageId);
+            const rawQueries = Array.isArray(payload.queries) ? payload.queries : [];
+            const queries = rawQueries.filter((q): q is string => typeof q === 'string' && q.trim().length > 0);
+            if (conversationId && messageId && queries.length) {
+              yield { type: 'suggestions', conversationId, messageId, queries };
+            }
             break;
           }
         }

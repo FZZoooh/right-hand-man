@@ -41,6 +41,7 @@ import {
   listConversations,
   pruneShots,
   recoverLastUserMessage,
+  setMessageSearchQueries,
   shotsDir,
   statsFor,
   touchConversation,
@@ -77,7 +78,7 @@ import {
   MAX_PDF_BYTES,
   prunePdfStore,
 } from './pdf-store.mjs';
-import { publicSettings, readSettings, settingsFile, STATE_MODES, writeSettings } from './settings.mjs';
+import { publicSettings, readSettings, settingsFile, STATE_MODES, SUGGEST_API_MODES, writeSettings } from './settings.mjs';
 import { resolveExtensionId } from './extension-id.mjs';
 import { RESPONSES_TOOLS, runTool, ToolError } from './tools.mjs';
 import { settingsPageHtml } from './webui.mjs';
@@ -303,7 +304,8 @@ async function handle(req, res) {
   if (
     url.pathname === '/api/settings' ||
     url.pathname === '/api/settings/test' ||
-    url.pathname === '/api/settings/test-tools'
+    url.pathname === '/api/settings/test-tools' ||
+    url.pathname === '/api/settings/test-suggest'
   ) {
     if (!allowSettingsRequest(req)) return sendJson(res, 403, errorPayload('auth.forbidden'));
   }
@@ -354,8 +356,33 @@ async function handle(req, res) {
           }
         }
       }
+      // search-suggestion provider: same inheritance semantics as toolsBaseUrl
+      let suggestBaseUrl;
+      if (typeof body?.suggestBaseUrl === 'string') {
+        const draft = body.suggestBaseUrl.trim();
+        if (!draft) {
+          suggestBaseUrl = '';
+        } else {
+          try {
+            const u = new URL(draft);
+            if (!/^https?:$/.test(u.protocol) || u.username || u.password || u.search || u.hash) {
+              throw new Error('bad suggest base url');
+            }
+            suggestBaseUrl = u.href.replace(/\/+$/, '');
+          } catch {
+            return sendJson(res, 400, errorPayload('settings.invalid_base_url'));
+          }
+        }
+      }
       if (body?.state !== undefined && !STATE_MODES.includes(body.state)) {
         return sendJson(res, 400, errorPayload('settings.invalid_state', { modes: STATE_MODES.join(' / ') }));
+      }
+      if (body?.suggestApi !== undefined && !SUGGEST_API_MODES.includes(body.suggestApi)) {
+        return sendJson(
+          res,
+          400,
+          errorPayload('settings.invalid_suggest_api', { modes: SUGGEST_API_MODES.join(' / ') }),
+        );
       }
       const saved = writeSettings({
         baseUrl,
@@ -365,6 +392,11 @@ async function handle(req, res) {
         toolsBaseUrl,
         toolsApiKey: typeof body?.toolsApiKey === 'string' ? body.toolsApiKey.trim() : undefined,
         clearToolsApiKey: body?.clearToolsApiKey === true,
+        suggestBaseUrl,
+        suggestModel: typeof body?.suggestModel === 'string' ? body.suggestModel.trim() : undefined,
+        suggestApiKey: typeof body?.suggestApiKey === 'string' ? body.suggestApiKey.trim() : undefined,
+        clearSuggestApiKey: body?.clearSuggestApiKey === true,
+        suggestApi: typeof body?.suggestApi === 'string' ? body.suggestApi : undefined,
         state: typeof body?.state === 'string' ? body.state : undefined,
       });
       logEvent('settings.saved', { baseUrl: saved.baseUrl, model: saved.model, state: saved.state, hasKey: Boolean(saved.apiKey) });
@@ -485,6 +517,55 @@ async function handle(req, res) {
     }
   }
 
+  // POST /api/settings/test-suggest: probe the search-suggestion provider's /models endpoint with
+  // draft values, falling back to stored suggest fields and then main provider fields.
+  if (req.method === 'POST' && url.pathname === '/api/settings/test-suggest') {
+    let body = {};
+    try {
+      body = (await readJson(req, 16 * 1024)) ?? {};
+    } catch {
+      return sendJson(res, 400, errorPayload('request.bad_body'));
+    }
+    const current = readSettings();
+    let baseUrl = current.suggestBaseUrl || current.baseUrl;
+    if (typeof body.suggestBaseUrl === 'string' && body.suggestBaseUrl.trim()) {
+      try {
+        const u = new URL(body.suggestBaseUrl.trim());
+        if (!/^https?:$/.test(u.protocol) || u.username || u.password || u.search || u.hash) {
+          throw new Error('bad base url');
+        }
+        baseUrl = u.href.replace(/\/+$/, '');
+      } catch {
+        return sendJson(res, 400, errorPayload('settings.invalid_base_url'));
+      }
+    }
+    const apiKey =
+      typeof body.suggestApiKey === 'string' && body.suggestApiKey.trim()
+        ? body.suggestApiKey.trim()
+        : current.suggestApiKey || current.apiKey;
+    if (!apiKey) {
+      return sendJson(res, 200, { ok: false, code: 'settings.missing_api_key' });
+    }
+    const model =
+      typeof body.suggestModel === 'string' && body.suggestModel.trim()
+        ? body.suggestModel.trim()
+        : current.suggestModel || current.model;
+    const started = Date.now();
+    try {
+      const r = await proxyFetch(`${withV1(baseUrl)}/models`, {
+        headers: { Authorization: `Bearer ${apiKey}` },
+        signal: AbortSignal.timeout(10_000),
+      });
+      await readErrorDetail(r);
+      const detail = `HTTP ${r.status}, ${Date.now() - started} ms`;
+      const failure = r.ok ? {} : { code: 'upstream.status', params: { status: r.status } };
+      return sendJson(res, 200, { ok: r.ok, status: r.status, detail, baseUrl, model, ...failure });
+    } catch (err) {
+      logError('settings_test_suggest_failed', err);
+      return sendJson(res, 200, { ok: false, code: 'settings.test_failed', baseUrl });
+    }
+  }
+
   // the settings page reads /health for the runtime status at the bottom; with a token on, same-origin still passes
   if (TOKEN && !checkToken(req) && !(url.pathname === '/health' && sameOriginRequest(req))) {
     return sendJson(res, 401, errorPayload('auth.bad_token'));
@@ -501,6 +582,11 @@ async function handle(req, res) {
       // web_search/fetch_url provider as actually resolved (empty config inherits the main one)
       toolsBaseUrl: s.toolsBaseUrl || s.baseUrl,
       hasToolKey: Boolean(s.toolsApiKey || s.apiKey),
+      // search-suggestion provider as actually resolved (empty config inherits the main one)
+      suggestBaseUrl: s.suggestBaseUrl || s.baseUrl,
+      suggestModel: s.suggestModel || s.model,
+      suggestApi: s.suggestApi,
+      hasSuggestKey: Boolean(s.suggestApiKey || s.apiKey),
       state: s.state,
       // whether stateful is actually used: config allows it, endpoint looks right, and this process hasn't been burned
       statefulActive:
@@ -993,6 +1079,131 @@ function cleanTitle(raw) {
   return s.trim().slice(0, 60);
 }
 
+/* ---------------- search-query suggestions ---------------- */
+
+const SUGGEST_QUERIES_PROMPT =
+  'Read the assistant response below and suggest concise web search queries that help a reader ' +
+  'independently verify its key factual claims (dates, numbers, names, events, specifications, or policies). ' +
+  'Return at most 5 specific, directly searchable queries matching the language best suited to each claim. ' +
+  'If the response has no verifiable factual claims (e.g. greeting, translation, creative writing, or pure opinion), ' +
+  'return an empty list. Output ONLY valid JSON in the exact shape {"queries": ["query 1", "query 2"]} with no extra text.';
+
+function parseSearchQueries(raw) {
+  const text = String(raw ?? '').trim();
+  if (!text) return [];
+  const unfenced = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+  let parsed = null;
+  try {
+    parsed = JSON.parse(unfenced);
+  } catch {
+    const objStart = unfenced.indexOf('{');
+    const objEnd = unfenced.lastIndexOf('}');
+    const arrStart = unfenced.indexOf('[');
+    const arrEnd = unfenced.lastIndexOf(']');
+    const slice =
+      objStart !== -1 && objEnd > objStart
+        ? unfenced.slice(objStart, objEnd + 1)
+        : arrStart !== -1 && arrEnd > arrStart
+          ? unfenced.slice(arrStart, arrEnd + 1)
+          : '';
+    if (slice) {
+      try {
+        parsed = JSON.parse(slice);
+      } catch {
+        parsed = null;
+      }
+    }
+  }
+  const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.queries) ? parsed.queries : [];
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    if (typeof item !== 'string') continue;
+    const clean = item.replace(/\s+/g, ' ').trim();
+    if (!clean || clean.length > 160) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(clean);
+    if (out.length >= 5) break;
+  }
+  return out;
+}
+
+function chatCompletionsText(json) {
+  const content = json?.choices?.[0]?.message?.content;
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => (typeof part === 'string' ? part : typeof part?.text === 'string' ? part.text : ''))
+      .join('');
+  }
+  return '';
+}
+
+/**
+ * After a completed answer, ask the configured (or inherited) suggestion provider for JSON search
+ * queries to verify factual claims in the answer. Supports both Responses API and Chat Completions
+ * so legacy/lightweight providers can be used. Any failure returns [] and never affects the turn.
+ */
+async function suggestSearchQueries({ conversationId, messageId, answer }) {
+  const bodyText = String(answer ?? '').trim();
+  if (!bodyText) return [];
+  try {
+    const cfg = readSettings();
+    const baseUrl = cfg.suggestBaseUrl || cfg.baseUrl;
+    const model = cfg.suggestModel || cfg.model;
+    const apiKey = cfg.suggestApiKey || cfg.apiKey;
+    const api = cfg.suggestApi === 'chat-completions' ? 'chat-completions' : 'responses';
+    if (!apiKey) return [];
+    const systemPrompt = 'Output ONLY valid JSON: {"queries": ["..."]}. Do not include markdown fences or commentary.';
+    const userPrompt = `${SUGGEST_QUERIES_PROMPT}\n\n${bodyText.slice(0, 12_000)}`;
+    const endpoint =
+      api === 'chat-completions' ? `${withV1(baseUrl)}/chat/completions` : `${withV1(baseUrl)}/responses`;
+    const requestBody =
+      api === 'chat-completions'
+        ? {
+            model,
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: userPrompt },
+            ],
+            max_tokens: 1024,
+          }
+        : {
+            model,
+            store: false,
+            instructions: systemPrompt,
+            input: [{ role: 'user', content: [{ type: 'input_text', text: userPrompt }] }],
+            reasoning: { effort: 'low' },
+            max_output_tokens: 1024,
+          };
+    debugLog('suggest-queries', { conversationId, messageId, phase: 'request', endpoint, model, api });
+    const res = await proxyFetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify(requestBody),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const raw = await res.text();
+    debugLog('suggest-queries', { conversationId, messageId, phase: 'response', status: res.status, ok: res.ok, body: raw });
+    if (!res.ok) {
+      logEvent('suggest_queries_failed', { conversationId, messageId, status: res.status, api });
+      return [];
+    }
+    const json = JSON.parse(raw);
+    const extracted = api === 'chat-completions' ? chatCompletionsText(json) : messageText(json);
+    const queries = parseSearchQueries(extracted);
+    debugLog('suggest-queries', { conversationId, messageId, phase: 'result', count: queries.length, queries });
+    if (queries.length) setMessageSearchQueries(messageId, queries);
+    return queries;
+  } catch (err) {
+    debugLog('suggest-queries', { conversationId, messageId, phase: 'error', message: err?.message ?? String(err) });
+    logError('suggest_queries', err, { conversationId, messageId });
+    return [];
+  }
+}
+
 /* ---------------- /chat ---------------- */
 
 async function handleChat(req, res) {
@@ -1370,10 +1581,27 @@ async function handleChat(req, res) {
           incomplete: Boolean(turn.incomplete),
         });
         if (!turn.aborted && !turn.timedOut && !turn.incomplete) {
-          // the answer is already stored: let DELETE/recover proceed while the title request finishes
+          // the answer is already stored: let DELETE/recover proceed while post-turn tasks finish
           releaseChat();
-          const title = await autoTitle({ conversationId: conv.id, model, user: titleUser, answer: turn.content, locale });
-          if (title) emit('title', { conversationId: conv.id, title });
+          const tasks = [
+            autoTitle({ conversationId: conv.id, model, user: titleUser, answer: turn.content, locale }).then(
+              (title) => {
+                if (title) emit('title', { conversationId: conv.id, title });
+              },
+            ),
+          ];
+          if (body?.suggestQueries === true) {
+            tasks.push(
+              suggestSearchQueries({ conversationId: conv.id, messageId: assistant.id, answer: turn.content }).then(
+                (queries) => {
+                  if (queries.length) {
+                    emit('suggestions', { conversationId: conv.id, messageId: assistant.id, queries });
+                  }
+                },
+              ),
+            );
+          }
+          await Promise.all(tasks);
         }
         break;
       }

@@ -36,6 +36,8 @@ export interface Message {
   toolState?: 'running' | 'done';
   toolOk?: boolean;
   toolChars?: number;
+  /** Suggested search queries attached to a completed assistant answer */
+  searchQueries?: string[];
 }
 
 /** One think/tool phase inside a turn; a tool round splits the turn into several of these. */
@@ -274,6 +276,7 @@ export function toMessage(m: StoredMessage, pdf = false): Message | null {
     createdAt: m.createdAt,
     tokensIn: m.tokensIn,
     tokensOut: m.tokensOut,
+    searchQueries: m.searchQueries?.length ? m.searchQueries : undefined,
   };
 }
 

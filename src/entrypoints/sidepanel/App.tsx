@@ -58,6 +58,7 @@ import { Composer } from './Composer';
 import { AttachButton, AttachmentStrip, ImageLightbox, sentCards, type PreviewTarget } from './AttachmentCards';
 import { useAttachmentDrafts } from './useAttachmentDrafts';
 import { HistoryPanel } from './HistoryPanel';
+import { VerifyQueriesMenu } from './VerifyQueriesMenu';
 import { PageCard } from './PageCard';
 import { RoundPanel, ThinkingFade } from './RoundPanel';
 import { useConversationScroll } from './useConversationScroll';
@@ -1048,14 +1049,23 @@ export default function App() {
           regenerate,
           editMessageId,
           locale: getLocale(),
+          suggestQueries: settings.suggestQueries,
           signal: controller.signal,
         })) {
           // A tab switch aborts and bumps runSeq; this extra guard keeps old-run events out of the new page.
-          // Title is conversation-scoped and can arrive after the answer is done (auto-title), so it must
-          // still update the history list even if the user has already started the next run.
+          // Title and suggestions are message/conversation-scoped and arrive after `done`, so they must still
+          // attach even if the user has already started the next turn in this conversation.
           if (ev.type === 'title') {
             setConversations((prev) =>
               prev.map((c) => (c.id === ev.conversationId ? { ...c, title: ev.title } : c)),
+            );
+            continue;
+          }
+          if (ev.type === 'suggestions' && runSeqRef.current !== runId) {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === ev.messageId || m.serverId === ev.messageId ? { ...m, searchQueries: ev.queries } : m,
+              ),
             );
             continue;
           }
@@ -2069,6 +2079,12 @@ export default function App() {
                       </span>
                     )}
                   </span>
+                )}
+                {actionMessage.searchQueries && actionMessage.searchQueries.length > 0 && (
+                  <VerifyQueriesMenu
+                    queries={actionMessage.searchQueries}
+                    engine={settings?.searchEngine ?? DEFAULT_SETTINGS.searchEngine}
+                  />
                 )}
               </div>
             )}

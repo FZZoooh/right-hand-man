@@ -8,6 +8,7 @@ import {
   validPasteWords,
   type FontSize,
   type MathClickAction,
+  type SearchEngine,
   type Settings,
   type ThemePreference,
 } from '@/lib/settings';
@@ -59,6 +60,20 @@ const LOCALE_OPTIONS: Array<{ value: LocalePreference; labelKey: 'settings.langu
 const MATH_CLICK_OPTIONS: Array<{ value: MathClickAction; labelKey: 'settings.mathClickPopup' | 'settings.mathClickDirect' }> = [
   { value: 'popup', labelKey: 'settings.mathClickPopup' },
   { value: 'direct', labelKey: 'settings.mathClickDirect' },
+];
+
+const SEARCH_ENGINE_OPTIONS: Array<{
+  value: SearchEngine;
+  labelKey:
+    | 'settings.searchEngineGoogle'
+    | 'settings.searchEngineBing'
+    | 'settings.searchEngineDuckDuckGo'
+    | 'settings.searchEngineBaidu';
+}> = [
+  { value: 'google', labelKey: 'settings.searchEngineGoogle' },
+  { value: 'bing', labelKey: 'settings.searchEngineBing' },
+  { value: 'duckduckgo', labelKey: 'settings.searchEngineDuckDuckGo' },
+  { value: 'baidu', labelKey: 'settings.searchEngineBaidu' },
 ];
 
 function M3SwitchRow({
@@ -121,6 +136,8 @@ export function SettingsPanel({ value, onDone, showToast }: Props) {
       mathClickAction: draft.mathClickAction,
       renderUserMarkdown: draft.renderUserMarkdown,
       codeWrap: draft.codeWrap,
+      suggestQueries: draft.suggestQueries,
+      searchEngine: draft.searchEngine,
     };
   };
 
@@ -252,6 +269,30 @@ export function SettingsPanel({ value, onDone, showToast }: Props) {
             checked={draft.codeWrap}
             onChange={(checked) => patch({ codeWrap: checked })}
           />
+
+          <M3SwitchRow
+            label={t('settings.suggestQueries')}
+            hint={t('settings.suggestQueriesHint')}
+            checked={draft.suggestQueries}
+            onChange={(checked) => patch({ suggestQueries: checked })}
+          />
+
+          <div className="field">
+            <span>{t('settings.searchEngine')}</span>
+            <div className="m3-btn-group auto-fit" role="group" aria-label={t('settings.searchEngine')}>
+              {SEARCH_ENGINE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className="m3-group-btn"
+                  aria-pressed={draft.searchEngine === opt.value}
+                  onClick={() => patch({ searchEngine: opt.value })}
+                >
+                  {t(opt.labelKey)}
+                </button>
+              ))}
+            </div>
+          </div>
 
           <div className="field">
             <span>{t('settings.mathClickAction')}</span>

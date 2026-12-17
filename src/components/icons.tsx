@@ -295,6 +295,15 @@ export function IconOpenInNew({ className }: Props) {
   );
 }
 
+/** Material Symbols Rounded: search */
+export function IconSearch({ className }: Props) {
+  return (
+    <svg {...base} className={cx('icon', className)}>
+      <path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l4.25 4.25a1.05 1.05 0 0 0 1.49-1.49L15.5 14Zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14Z" />
+    </svg>
+  );
+}
+
 /** Material Symbols Rounded: check_circle */
 export function IconCheckCircle({ className }: Props) {
   return (

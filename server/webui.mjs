@@ -610,6 +610,44 @@ export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
   </section>
 
   <section class="section">
+    <h2 class="section-heading">${t('webui.suggestSection')}</h2>
+    <p class="note">${t('webui.suggestHint')}</p>
+    <label class="field">
+      <span>${t('webui.suggestBaseUrl')}</span>
+      <input id="suggestBaseUrl" type="text" spellcheck="false" placeholder="${t('webui.suggestBaseUrlPlaceholder')}">
+    </label>
+
+    <label class="field">
+      <span>${t('webui.suggestModel')}</span>
+      <input id="suggestModel" type="text" spellcheck="false" placeholder="${t('webui.suggestModelPlaceholder')}">
+    </label>
+
+    <div class="field">
+      <span>${t('webui.suggestApi')}</span>
+      <input id="suggestApi" type="hidden" value="responses">
+      <div class="btn-group" id="suggestApiGroup" role="group" aria-label="${t('webui.suggestApi')}">
+        <button type="button" class="group-btn" data-api="responses" aria-pressed="true">${t('webui.suggestApiResponses')}</button>
+        <button type="button" class="group-btn" data-api="chat-completions" aria-pressed="false">${t('webui.suggestApiChatCompletions')}</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <div class="field-head">
+        <label for="suggestApiKey">${t('webui.apiKey')}</label>
+        <button class="text-danger" id="clearSuggestKey" type="button" hidden>${t('webui.clearKey')}</button>
+      </div>
+      <input id="suggestApiKey" type="password" autocomplete="off" spellcheck="false" placeholder="${t('webui.apiKeyPlaceholderMissing')}">
+      <small id="suggestKeyHint">${t('webui.suggestKeyHintInherit')}</small>
+    </div>
+
+    <div class="tool-actions">
+      <button class="btn tonal" id="testSuggest" type="button">${t('webui.test')}</button>
+      <small>${t('webui.suggestTestHint')}</small>
+    </div>
+    <p id="suggestMsg" class="status-msg inline-msg" role="status" aria-live="polite" aria-atomic="true"></p>
+  </section>
+
+  <section class="section">
     <h2 class="section-heading">${t('webui.statusSection')}</h2>
     <div class="kv-list">
       <div class="kv-row">
@@ -640,6 +678,10 @@ export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
       <div class="kv-row">
         <span class="kv-label">${t('webui.metaTools')}</span>
         <span class="kv-val"><code id="hTools">…</code></span>
+      </div>
+      <div class="kv-row">
+        <span class="kv-label">${t('webui.metaSuggest')}</span>
+        <span class="kv-val"><code id="hSuggest">…</code></span>
       </div>
     </div>
   </section>
@@ -677,6 +719,17 @@ function syncStateGroup(val) {
 
 document.querySelectorAll('#stateGroup .group-btn').forEach((btn) => {
   btn.onclick = () => syncStateGroup(btn.dataset.state);
+});
+
+function syncSuggestApiGroup(val) {
+  $('suggestApi').value = val;
+  document.querySelectorAll('#suggestApiGroup .group-btn').forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.api === val));
+  });
+}
+
+document.querySelectorAll('#suggestApiGroup .group-btn').forEach((btn) => {
+  btn.onclick = () => syncSuggestApiGroup(btn.dataset.api);
 });
 
 function m(key, vars) {
@@ -741,6 +794,14 @@ function fill(view) {
     : m('webui.apiKeyPlaceholderMissing');
   $('toolKeyHint').textContent = view.hasToolKey ? m('webui.keyHintKeep') : m('webui.toolKeyHintInherit');
   $('clearToolKey').hidden = !view.hasToolKey;
+  $('suggestBaseUrl').value = view.suggestBaseUrl || '';
+  $('suggestModel').value = view.suggestModel || '';
+  syncSuggestApiGroup(view.suggestApi || 'responses');
+  $('suggestApiKey').placeholder = view.hasSuggestKey
+    ? m('webui.apiKeyPlaceholderSet', { masked: view.suggestApiKeyMasked })
+    : m('webui.apiKeyPlaceholderMissing');
+  $('suggestKeyHint').textContent = view.hasSuggestKey ? m('webui.keyHintKeep') : m('webui.suggestKeyHintInherit');
+  $('clearSuggestKey').hidden = !view.hasSuggestKey;
 }
 
 async function refreshHealth() {
@@ -752,8 +813,11 @@ async function refreshHealth() {
     if (h.hasKey) delete $('hKey').dataset.tone;
     else $('hKey').dataset.tone = 'warn';
     $('hState').textContent = h.statefulActive ? m('webui.stateful') : m('webui.stateless');
-    // /health reports the resolved tools provider (inheritance already applied)
+    // /health reports the resolved tools and suggestions providers (inheritance already applied)
     $('hTools').textContent = h.toolsBaseUrl || '';
+    $('hSuggest').textContent = h.suggestBaseUrl
+      ? (h.suggestModel ? h.suggestBaseUrl + ' / ' + h.suggestModel : h.suggestBaseUrl) + (h.suggestApi ? ' (' + h.suggestApi + ')' : '')
+      : '';
   } catch (err) {
     const text = err.status === 401
       ? m('webui.healthTokenRequired')
@@ -762,6 +826,7 @@ async function refreshHealth() {
     $('hModel').textContent = '';
     $('hState').textContent = '';
     $('hTools').textContent = '';
+    $('hSuggest').textContent = '';
   }
 }
 
@@ -785,9 +850,14 @@ $('save').onclick = async () => {
       apiKey: $('apiKey').value,
       toolsBaseUrl: $('toolsBaseUrl').value,
       toolsApiKey: $('toolsApiKey').value,
+      suggestBaseUrl: $('suggestBaseUrl').value,
+      suggestModel: $('suggestModel').value,
+      suggestApi: $('suggestApi').value,
+      suggestApiKey: $('suggestApiKey').value,
     });
     $('apiKey').value = '';
     $('toolsApiKey').value = '';
+    $('suggestApiKey').value = '';
     fill(view);
     await refreshHealth();
     setMsg(m('webui.saved'), 'ok');
@@ -876,6 +946,51 @@ $('clearToolKey').onclick = async () => {
     setToolMsg(m('webui.clearFailed', { message: err.message }), 'err');
   } finally {
     $('clearToolKey').disabled = false;
+  }
+};
+
+const suggestMsg = $('suggestMsg');
+function setSuggestMsg(text, kind) {
+  suggestMsg.textContent = text || '';
+  suggestMsg.className = kind ? 'status-msg inline-msg ' + kind : 'status-msg inline-msg';
+}
+
+$('testSuggest').onclick = async () => {
+  $('testSuggest').disabled = true;
+  setSuggestMsg(m('webui.testing'), '');
+  try {
+    const r = await api('/api/settings/test-suggest', {
+      suggestBaseUrl: $('suggestBaseUrl').value,
+      suggestModel: $('suggestModel').value,
+      suggestApi: $('suggestApi').value,
+      suggestApiKey: $('suggestApiKey').value,
+    });
+    if (r.ok) {
+      setSuggestMsg(m('webui.testOk', { detail: r.detail }), 'ok');
+    } else {
+      const detail = r.code && M['error.' + r.code] ? m('error.' + r.code, r.params || {}) : r.detail;
+      setSuggestMsg(m('webui.testFail', { detail }), 'err');
+    }
+  } catch (err) {
+    setSuggestMsg(m('webui.testError', { message: err.message }), 'err');
+  } finally {
+    $('testSuggest').disabled = false;
+  }
+};
+
+$('clearSuggestKey').onclick = async () => {
+  if (!confirm(m('webui.clearConfirm'))) return;
+  $('clearSuggestKey').disabled = true;
+  try {
+    const view = await api('/api/settings', { clearSuggestApiKey: true });
+    $('suggestApiKey').value = '';
+    fill(view);
+    await refreshHealth();
+    setSuggestMsg(m('webui.cleared'), 'ok');
+  } catch (err) {
+    setSuggestMsg(m('webui.clearFailed', { message: err.message }), 'err');
+  } finally {
+    $('clearSuggestKey').disabled = false;
   }
 };
 

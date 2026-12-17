@@ -120,6 +120,11 @@ export const DEFAULTS = {
   // web_search / fetch_url provider; empty = inherit the main baseUrl/apiKey (per field)
   toolsBaseUrl: '',
   toolsApiKey: '',
+  // search-query suggestion provider; empty = inherit the main baseUrl/model/apiKey (per field)
+  suggestBaseUrl: '',
+  suggestModel: '',
+  suggestApiKey: '',
+  suggestApi: 'responses',
   // conversation state:
   //   auto    —— with an anchor, try stateful (previous_response_id); fall back if upstream says no
   //   on      —— force stateful
@@ -135,6 +140,9 @@ export const DEFAULTS = {
 /** legal values for the three conversation-state modes */
 export const STATE_MODES = ['auto', 'on', 'off'];
 
+/** legal wire protocols for search-query suggestion requests */
+export const SUGGEST_API_MODES = ['responses', 'chat-completions'];
+
 /** the file may miss fields or carry whitespace; normalize it into a usable shape */
 function normalize(raw) {
   const baseUrl = String(raw?.baseUrl ?? DEFAULTS.baseUrl).trim().replace(/\/+$/, '') || DEFAULTS.baseUrl;
@@ -144,13 +152,32 @@ function normalize(raw) {
   // so no default fallback here — same treatment as apiKey above
   const toolsBaseUrl = String(raw?.toolsBaseUrl ?? '').trim().replace(/\/+$/, '');
   const toolsApiKey = String(raw?.toolsApiKey ?? '').trim();
+  const suggestBaseUrl = String(raw?.suggestBaseUrl ?? '').trim().replace(/\/+$/, '');
+  const suggestModel = String(raw?.suggestModel ?? '').trim();
+  const suggestApiKey = String(raw?.suggestApiKey ?? '').trim();
+  const rawSuggestApi = String(raw?.suggestApi ?? DEFAULTS.suggestApi).trim().toLowerCase();
+  const suggestApi = SUGGEST_API_MODES.includes(rawSuggestApi) ? rawSuggestApi : DEFAULTS.suggestApi;
   const rawState = String(raw?.state ?? DEFAULTS.state).trim().toLowerCase();
   const state = STATE_MODES.includes(rawState) ? rawState : DEFAULTS.state;
   const port = Number(raw?.port ?? DEFAULTS.port);
   const validPort = Number.isInteger(port) && port >= 1 && port <= 65535 ? port : DEFAULTS.port;
   const token = String(raw?.token ?? '').trim();
   const dataDirRaw = String(raw?.dataDir ?? DEFAULTS.dataDir).trim();
-  return { baseUrl, model, apiKey, toolsBaseUrl, toolsApiKey, state, port: validPort, token, dataDir: dataDirRaw };
+  return {
+    baseUrl,
+    model,
+    apiKey,
+    toolsBaseUrl,
+    toolsApiKey,
+    suggestBaseUrl,
+    suggestModel,
+    suggestApiKey,
+    suggestApi,
+    state,
+    port: validPort,
+    token,
+    dataDir: dataDirRaw,
+  };
 }
 
 /** last successfully parsed settings; a transient read error must not silently switch the process to defaults */
@@ -267,6 +294,14 @@ export function writeSettings(patch) {
       : patch.toolsApiKey === undefined || patch.toolsApiKey === ''
         ? current.toolsApiKey
         : patch.toolsApiKey,
+    suggestBaseUrl: patch.suggestBaseUrl ?? current.suggestBaseUrl,
+    suggestModel: patch.suggestModel ?? current.suggestModel,
+    suggestApiKey: patch.clearSuggestApiKey
+      ? ''
+      : patch.suggestApiKey === undefined || patch.suggestApiKey === ''
+        ? current.suggestApiKey
+        : patch.suggestApiKey,
+    suggestApi: patch.suggestApi ?? current.suggestApi,
     state: patch.state ?? current.state,
     port: patch.port ?? current.port,
     token: patch.token ?? current.token,
@@ -365,6 +400,11 @@ export function publicSettings(s) {
     toolsBaseUrl: cur.toolsBaseUrl,
     hasToolKey: Boolean(cur.toolsApiKey),
     toolApiKeyMasked: maskKey(cur.toolsApiKey),
+    suggestBaseUrl: cur.suggestBaseUrl,
+    suggestModel: cur.suggestModel,
+    suggestApi: cur.suggestApi,
+    hasSuggestKey: Boolean(cur.suggestApiKey),
+    suggestApiKeyMasked: maskKey(cur.suggestApiKey),
     settingsFile,
     exists: existsSync(settingsFile),
   };

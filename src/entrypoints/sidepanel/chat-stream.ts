@@ -29,6 +29,7 @@ export type ChatAction =
   | { type: 'toolStart'; closeId: string | null; tool: Message }
   | { type: 'toolEnd'; event: Extract<ChatEvent, { type: 'tool' }> }
   | { type: 'done'; targetId: string | null; event: Extract<ChatEvent, { type: 'done' }> }
+  | { type: 'suggestions'; targetId: string | null; messageId: string; queries: string[] }
   | { type: 'error'; targetId: string | null; error: string }
   | { type: 'failure'; targetId: string | null; message: string };
 
@@ -161,6 +162,14 @@ export function reduceChatEvent(state: ChatStreamState, event: ChatEvent, io: Ch
       break;
     case 'title':
       break;
+    case 'suggestions':
+      actions.push({
+        type: 'suggestions',
+        targetId: next.targetId,
+        messageId: event.messageId,
+        queries: event.queries,
+      });
+      break;
   }
 
   return { state: next, actions };
@@ -241,6 +250,7 @@ export function applyChatActions(messages: Message[], actions: ChatAction[]): Me
           if (m.id !== action.targetId) return m.streaming ? { ...m, streaming: false } : m;
           return {
             ...m,
+            serverId: event.message?.id ?? m.serverId,
             streaming: false,
             ms: event.message?.ms ?? event.ms,
             processMs: event.message?.processMs ?? m.processMs,
@@ -252,6 +262,13 @@ export function applyChatActions(messages: Message[], actions: ChatAction[]): Me
         });
         break;
       }
+      case 'suggestions':
+        next = next.map((m) =>
+          m.id === action.targetId || m.id === action.messageId || m.serverId === action.messageId
+            ? { ...m, searchQueries: action.queries }
+            : m,
+        );
+        break;
       case 'error':
         next = next.map((m) => (m.id === action.targetId ? { ...m, streaming: false, error: action.error } : m));
         break;

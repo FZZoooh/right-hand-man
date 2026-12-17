@@ -49,6 +49,7 @@ export const messages = {
   'webui.metaKey': 'API key',
   'webui.metaState': 'Conversation state',
   'webui.metaTools': 'Tools provider',
+  'webui.metaSuggest': 'Search suggestions',
   'webui.keyConfigured': 'Configured',
   'webui.keyMissing': 'Missing',
   'webui.stateful': 'Stateful',
@@ -63,6 +64,18 @@ export const messages = {
   'webui.toolsBaseUrlPlaceholder': 'Leave blank to inherit primary provider',
   'webui.toolKeyHintInherit': 'Leave blank to inherit the primary API key',
   'webui.toolsTestHint': 'Sends one real search request',
+  'webui.suggestSection': 'Search suggestions',
+  'webui.suggestHint':
+    'Generates follow-up search queries for factual claims in replies. Leave fields blank to inherit the primary provider.',
+  'webui.suggestBaseUrl': 'Base URL',
+  'webui.suggestBaseUrlPlaceholder': 'Leave blank to inherit primary provider',
+  'webui.suggestModel': 'Model',
+  'webui.suggestModelPlaceholder': 'Leave blank to inherit primary model',
+  'webui.suggestApi': 'API protocol',
+  'webui.suggestApiResponses': 'Responses API',
+  'webui.suggestApiChatCompletions': 'Chat Completions',
+  'webui.suggestKeyHintInherit': 'Leave blank to inherit the primary API key',
+  'webui.suggestTestHint': 'Checks connectivity with the current URL and API key',
 
   // ---------------- Tool events and model-facing hints ----------------
   'chat.stopped': 'Stopped',
@@ -107,6 +120,7 @@ export const messages = {
   'error.settings.invalid_base_url':
     'Base URL must start with http:// or https:// and must not contain query parameters or credentials',
   'error.settings.invalid_state': 'Invalid session state (allowed: {modes})',
+  'error.settings.invalid_suggest_api': 'Invalid API protocol (allowed: {modes})',
   'error.settings.missing_api_key': 'No API key configured',
   'error.settings.open_failed': 'Failed; try open it by hand',
   'error.settings.test_failed': 'Connection test failed',
