@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { IconCheck, IconOpenInNew } from '@/components/icons';
 import { checkHealth } from '@/lib/chat';
 import { t, type LocalePreference } from '@/lib/i18n';
@@ -16,6 +16,8 @@ import {
 interface Props {
   value: Settings;
   onDone: (next: Settings) => void;
+  /** Notify the host shell whether the draft differs from saved settings */
+  onDirtyChange?: (dirty: boolean) => void;
   /** Probe results and validation errors go through the app-level toast instead of inline text */
   showToast: (message: string) => void;
 }
@@ -109,7 +111,7 @@ function M3SwitchRow({
   );
 }
 
-export function SettingsPanel({ value, onDone, showToast }: Props) {
+export function SettingsPanel({ value, onDone, onDirtyChange, showToast }: Props) {
   const [draft, setDraft] = useState<Settings>(value);
   const [pasteWordsText, setPasteWordsText] = useState(String(value.pasteAsFileWords));
   const [saving, setSaving] = useState(false);
@@ -119,6 +121,27 @@ export function SettingsPanel({ value, onDone, showToast }: Props) {
 
   const pasteWords = /^\d+$/.test(pasteWordsText.trim()) ? Number(pasteWordsText.trim()) : NaN;
   const pasteWordsOk = validPasteWords(pasteWords);
+
+  const isDirty =
+    draft.backendUrl.trim() !== value.backendUrl.trim() ||
+    draft.verbose !== value.verbose ||
+    draft.token.trim() !== value.token.trim() ||
+    draft.locale !== value.locale ||
+    draft.theme !== value.theme ||
+    draft.fontSize !== value.fontSize ||
+    draft.pasteAsFile !== value.pasteAsFile ||
+    (draft.pasteAsFile && pasteWordsText.trim() !== String(value.pasteAsFileWords)) ||
+    draft.mathClickAction !== value.mathClickAction ||
+    draft.renderUserMarkdown !== value.renderUserMarkdown ||
+    draft.codeWrap !== value.codeWrap ||
+    draft.suggestQueries !== value.suggestQueries ||
+    draft.searchEngine !== value.searchEngine;
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   const normalized = (): Settings => {
     const raw = draft.backendUrl.trim() || DEFAULT_SETTINGS.backendUrl;
@@ -165,6 +188,7 @@ export function SettingsPanel({ value, onDone, showToast }: Props) {
     const next = normalized();
     try {
       await saveSettings(next);
+      onDirtyChange?.(false);
       onDone(next);
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err));

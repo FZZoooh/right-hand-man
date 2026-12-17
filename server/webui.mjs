@@ -702,9 +702,40 @@ const M = ${clientDict};
 const $ = (id) => document.getElementById(id);
 const msg = $('msg');
 
+const currentLocale = ${JSON.stringify(locale)};
+let baseline = null;
+let skipUnloadGuard = false;
+
+function isDirty() {
+  if (!baseline) return false;
+  return (
+    $('baseUrl').value.trim() !== baseline.baseUrl ||
+    $('model').value.trim() !== baseline.model ||
+    $('state').value !== baseline.state ||
+    $('apiKey').value.trim() !== '' ||
+    $('toolsBaseUrl').value.trim() !== baseline.toolsBaseUrl ||
+    $('toolsApiKey').value.trim() !== '' ||
+    $('suggestBaseUrl').value.trim() !== baseline.suggestBaseUrl ||
+    $('suggestModel').value.trim() !== baseline.suggestModel ||
+    $('suggestApi').value !== baseline.suggestApi ||
+    $('suggestApiKey').value.trim() !== ''
+  );
+}
+
+window.addEventListener('beforeunload', (e) => {
+  if (skipUnloadGuard || !isDirty()) return;
+  e.preventDefault();
+  e.returnValue = '';
+});
+
 const lang = $('lang');
-lang.value = ${JSON.stringify(locale)};
+lang.value = currentLocale;
 lang.onchange = () => {
+  if (isDirty() && !confirm(m('webui.unsavedConfirm'))) {
+    lang.value = currentLocale;
+    return;
+  }
+  skipUnloadGuard = true;
   const url = new URL(location.href);
   url.searchParams.set('lang', lang.value);
   location.href = url.toString();
@@ -802,6 +833,15 @@ function fill(view) {
     : m('webui.apiKeyPlaceholderMissing');
   $('suggestKeyHint').textContent = view.hasSuggestKey ? m('webui.keyHintKeep') : m('webui.suggestKeyHintInherit');
   $('clearSuggestKey').hidden = !view.hasSuggestKey;
+  baseline = {
+    baseUrl: view.baseUrl || '',
+    model: view.model || '',
+    state: view.state || 'auto',
+    toolsBaseUrl: view.toolsBaseUrl || '',
+    suggestBaseUrl: view.suggestBaseUrl || '',
+    suggestModel: view.suggestModel || '',
+    suggestApi: view.suggestApi || 'responses',
+  };
 }
 
 async function refreshHealth() {

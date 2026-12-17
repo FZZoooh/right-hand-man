@@ -34,6 +34,7 @@ export const messages = {
   'webui.testHint': 'Tests the URL and key currently in the form; nothing is saved.',
   'webui.clearConfirm':
     'Clear the saved API key?',
+  'webui.unsavedConfirm': 'You have unsaved changes that will be lost. Leave anyway?',
   'webui.cleared': 'API key cleared',
   'webui.clearFailed': 'Clear failed: {message}',
   'webui.readFailed': 'Could not read settings: {message}',

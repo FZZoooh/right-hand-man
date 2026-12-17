@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { MarkdownView } from '@/components/MarkdownView';
 import {
   IconArrowDown,
@@ -204,6 +205,10 @@ export default function App() {
   const [copied, setCopied] = useState(false);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [activeTab, setActiveTab] = useState<'chat' | 'history' | 'settings'>('chat');
+  const [settingsDirty, setSettingsDirty] = useState(false);
+  const [pendingLeaveSettings, setPendingLeaveSettings] = useState<
+    { kind: 'tab'; tab: 'chat' | 'history' } | { kind: 'newChat' } | null
+  >(null);
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -350,7 +355,17 @@ export default function App() {
     [],
   );
 
-  const selectTab = useCallback(
+  useEffect(() => {
+    if (activeTab !== 'settings' || !settingsDirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [activeTab, settingsDirty]);
+
+  const commitSelectTab = useCallback(
     (next: 'chat' | 'history' | 'settings') => {
       requestComposerExpanded(false);
       setQuoteMenu(null);
@@ -360,6 +375,17 @@ export default function App() {
       if (next === 'history' && pageUrl && settings) void refreshConversations(pageUrl, settings);
     },
     [pageUrl, settings, refreshConversations, requestComposerExpanded],
+  );
+
+  const selectTab = useCallback(
+    (next: 'chat' | 'history' | 'settings') => {
+      if (activeTab === 'settings' && next !== 'settings' && settingsDirty) {
+        setPendingLeaveSettings({ kind: 'tab', tab: next });
+        return;
+      }
+      commitSelectTab(next);
+    },
+    [activeTab, commitSelectTab, settingsDirty],
   );
 
   /* ---------------- Page loading ---------------- */
@@ -1304,7 +1330,7 @@ export default function App() {
     [busy, conversationId, messages, page, send, settings],
   );
 
-  const newConversation = () => {
+  const commitNewConversation = () => {
     if (busy) return;
     resetScroll();
     loadSeqRef.current += 1; // invalidate in-flight history loads so they can't refill the empty conversation
@@ -1318,6 +1344,24 @@ export default function App() {
     setHistoryHasMore(false);
     setHistoryBefore(null);
     setLoadingEarlier(false);
+  };
+
+  const newConversation = () => {
+    if (busy) return;
+    if (activeTab === 'settings' && settingsDirty) {
+      setPendingLeaveSettings({ kind: 'newChat' });
+      return;
+    }
+    commitNewConversation();
+  };
+
+  const confirmLeaveSettings = () => {
+    const action = pendingLeaveSettings;
+    setPendingLeaveSettings(null);
+    setSettingsDirty(false);
+    if (!action) return;
+    if (action.kind === 'tab') commitSelectTab(action.tab);
+    else commitNewConversation();
   };
 
   const openConversation = async (id: string) => {
@@ -2175,6 +2219,7 @@ export default function App() {
           <div className="tab-pane" role="tabpanel" aria-labelledby="tab-settings">
             <SettingsPanel
               value={settings}
+              onDirtyChange={setSettingsDirty}
               showToast={showToast}
               onDone={(next) => {
                 setLocale(resolveLocale(next.locale));
@@ -2187,6 +2232,17 @@ export default function App() {
       </div>
 
       {preview && <ImageLightbox target={preview} onClose={closePreview} />}
+
+      {pendingLeaveSettings && (
+        <ConfirmDialog
+          title={t('settings.unsavedTitle')}
+          description={t('settings.unsavedConfirm')}
+          cancelLabel={t('settings.unsavedCancel')}
+          confirmLabel={t('settings.unsavedDiscard')}
+          onCancel={() => setPendingLeaveSettings(null)}
+          onConfirm={confirmLeaveSettings}
+        />
+      )}
 
       {toast && (
         <div className={`toast${toastFading ? ' is-fading' : ''}`} role="status">

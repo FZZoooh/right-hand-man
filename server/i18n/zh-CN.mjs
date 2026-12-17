@@ -36,6 +36,7 @@ export const messages = {
   'webui.testError': '测试失败：{message}',
   'webui.testHint': '测试使用表单里当前的地址与 API Key，不会保存',
   'webui.clearConfirm': '确定清除已保存的 API Key？',
+  'webui.unsavedConfirm': '当前有未保存的更改，离开将丢失这些修改，确定继续？',
   'webui.cleared': '已清除 API Key',
   'webui.clearFailed': '清除失败：{message}',
   'webui.readFailed': '读不到配置：{message}',

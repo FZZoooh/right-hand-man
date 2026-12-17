@@ -133,6 +133,8 @@ try {
   check('title comes from the dictionary', () => assert.ok(page.raw.includes('RightHandMan 配置')));
   check('the page has no empty placeholders', () => assert.ok(!page.raw.includes('>undefined<') && !page.raw.includes('>null<')));
   check('client receives the whole dictionary', () => assert.ok(page.raw.includes('"webui.saved"')));
+  check('client receives the unsaved-leave prompt copy', () => assert.ok(page.raw.includes('"webui.unsavedConfirm"')));
+  check('settings page installs a beforeunload guard', () => assert.ok(page.raw.includes("addEventListener('beforeunload'")));
   check('client receives the error-code strings', () => assert.ok(page.raw.includes('"error.settings.invalid_state"')));
 
   // 1a. ?lang= wins over Accept-Language; an unsupported language falls back to the default
