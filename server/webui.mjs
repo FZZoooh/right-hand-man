@@ -10,6 +10,8 @@ import { DEFAULT_LOCALE, dictionary, format } from './i18n/index.mjs';
 export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
   const dict = dictionary(locale);
   const t = (key, vars) => format(dict[key] ?? key, vars);
+  const isEn = locale === 'en-US';
+  const currentLangLabel = isEn ? t('webui.languageEn') : t('webui.languageZh');
   // `</script>` must not appear in an inline script; the dictionary has no HTML, but escape `<` anyway
   const clientDict = JSON.stringify(dict).replace(/</g, '\\u003c');
 
@@ -52,6 +54,7 @@ export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
     --standard-curve: cubic-bezier(0.2, 0, 0, 1);
     --effects-fast: cubic-bezier(0.31, 0.94, 0.34, 1);
     --elev-1: 0 1px 3px 1px rgb(26 27 33 / 0.08), 0 1px 2px rgb(26 27 33 / 0.12);
+    --elev-2: 0 2px 6px 2px rgb(26 27 33 / 0.1), 0 1px 2px rgb(26 27 33 / 0.14);
     --sb-thumb: color-mix(in srgb, var(--on-surface-variant) 28%, transparent);
     --sb-thumb-hover: color-mix(in srgb, var(--on-surface-variant) 55%, transparent);
   }
@@ -85,6 +88,7 @@ export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
       --outline-variant: #3d3e42;
 
       --elev-1: 0 1px 3px 1px rgb(0 0 0 / 0.35), 0 1px 2px rgb(0 0 0 / 0.45);
+      --elev-2: 0 2px 6px 2px rgb(0 0 0 / 0.4), 0 1px 2px rgb(0 0 0 / 0.45);
     }
   }
 
@@ -164,25 +168,12 @@ export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
     align-items: center;
     flex: 0 0 auto;
   }
-  .lang-ico,
-  .lang-chev {
-    position: absolute;
-    pointer-events: none;
-    color: var(--on-surface-variant);
-  }
-  .lang-ico {
-    left: 10px;
-    width: 15px;
-    height: 15px;
-  }
-  .lang-chev {
-    right: 9px;
-    width: 16px;
-    height: 16px;
-  }
-  #lang {
+  .lang-btn {
     height: 34px;
-    padding: 0 28px 0 31px;
+    padding: 0 9px 0 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     border: 1px solid var(--outline-variant);
     border-radius: 17px;
     background: var(--surface-container-low);
@@ -190,14 +181,91 @@ export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
     font: inherit;
     font-size: 12.5px;
     font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
     cursor: pointer;
-    appearance: none;
     transition:
       background-color 150ms var(--effects-fast),
       border-color 150ms var(--effects-fast);
   }
-  #lang:hover {
-    background: color-mix(in srgb, var(--on-surface) 4%, var(--surface-container-low));
+  .lang-btn:hover,
+  .lang-btn[aria-expanded="true"] {
+    background: var(--surface-container-high);
+  }
+  .lang-ico,
+  .lang-chev {
+    flex: 0 0 auto;
+    color: var(--on-surface-variant);
+  }
+  .lang-ico {
+    width: 15px;
+    height: 15px;
+  }
+  .lang-chev {
+    width: 16px;
+    height: 16px;
+    transition: transform 150ms var(--standard-curve);
+  }
+  .lang-btn[aria-expanded="true"] .lang-chev {
+    transform: rotate(180deg);
+  }
+  .lang-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 30;
+    min-width: 100%;
+    padding: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    border: 1px solid var(--outline-variant);
+    border-radius: 12px;
+    background: var(--surface-container-low);
+    box-shadow: var(--elev-2);
+  }
+  .lang-opt {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--on-surface);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.35;
+    white-space: nowrap;
+    text-align: left;
+    cursor: pointer;
+    transition:
+      background-color 120ms var(--effects-fast),
+      color 120ms var(--effects-fast);
+  }
+  .lang-opt:hover {
+    background: var(--surface-container-high);
+  }
+  .lang-opt:focus-visible {
+    outline-offset: -2px;
+  }
+  .lang-opt[aria-selected="true"],
+  .lang-opt[aria-selected="true"]:hover {
+    background: var(--secondary-container);
+    color: var(--on-secondary-container);
+    font-weight: 600;
+  }
+  .lang-check {
+    flex: 0 0 auto;
+    width: 15px;
+    height: 15px;
+    opacity: 0;
+  }
+  .lang-opt[aria-selected="true"] .lang-check {
+    opacity: 1;
   }
 
   /* Flat hairline-divided layout matching SettingsPanel */
@@ -285,7 +353,6 @@ export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
     border-color: var(--primary);
     box-shadow: 0 0 0 1px var(--primary);
   }
-  #lang:focus-visible,
   button:focus-visible {
     outline: 2px solid var(--primary);
     outline-offset: 2px;
@@ -540,13 +607,31 @@ export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
       <h1>${t('webui.title')}<span class="ver">${version}</span></h1>
       <p class="sub">${t('webui.subtitle')}</p>
     </div>
-    <div class="lang-wrap">
-      <svg class="lang-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2Zm6.93 6h-2.95a15.65 15.65 0 0 0-1.38-3.56A8.03 8.03 0 0 1 18.93 8ZM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96ZM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2s.06 1.34.14 2H4.26Zm.82 2h2.95c.32 1.25.78 2.45 1.38 3.56A7.987 7.987 0 0 1 5.08 16Zm2.95-8H5.08a7.987 7.987 0 0 1 4.33-3.56A15.65 15.65 0 0 0 8.03 8ZM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96ZM14.34 14H9.66c-.09-.66-.16-1.32-.16-2s.07-1.35.16-2h4.68c.09.65.16 1.32.16 2s-.07 1.34-.16 2Zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95a8.03 8.03 0 0 1-4.33 3.56ZM16.36 14c.08-.66.14-1.32.14-2s-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38Z" /></svg>
-      <select id="lang" aria-label="${t('webui.language')}" title="${t('webui.language')}">
-        <option value="zh-CN">${t('webui.languageZh')}</option>
-        <option value="en-US">${t('webui.languageEn')}</option>
-      </select>
-      <svg class="lang-chev" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><g transform="rotate(90 12 12)"><path d="M9.29 6.71a1 1 0 0 0 0 1.41L13.17 12l-3.88 3.88a1 1 0 1 0 1.42 1.41l4.59-4.59a1 1 0 0 0 0-1.41L10.71 6.7a1 1 0 0 0-1.42.01Z" /></g></svg>
+    <div class="lang-wrap" id="langWrap">
+      <button
+        type="button"
+        id="lang"
+        class="lang-btn"
+        aria-haspopup="listbox"
+        aria-expanded="false"
+        aria-controls="langMenu"
+        aria-label="${t('webui.language')}"
+        title="${t('webui.language')}"
+      >
+        <svg class="lang-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2Zm6.93 6h-2.95a15.65 15.65 0 0 0-1.38-3.56A8.03 8.03 0 0 1 18.93 8ZM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96ZM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2s.06 1.34.14 2H4.26Zm.82 2h2.95c.32 1.25.78 2.45 1.38 3.56A7.987 7.987 0 0 1 5.08 16Zm2.95-8H5.08a7.987 7.987 0 0 1 4.33-3.56A15.65 15.65 0 0 0 8.03 8ZM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96ZM14.34 14H9.66c-.09-.66-.16-1.32-.16-2s.07-1.35.16-2h4.68c.09.65.16 1.32.16 2s-.07 1.34-.16 2Zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95a8.03 8.03 0 0 1-4.33 3.56ZM16.36 14c.08-.66.14-1.32.14-2s-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38Z" /></svg>
+        <span id="langLabel">${currentLangLabel}</span>
+        <svg class="lang-chev" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><g transform="rotate(90 12 12)"><path d="M9.29 6.71a1 1 0 0 0 0 1.41L13.17 12l-3.88 3.88a1 1 0 1 0 1.42 1.41l4.59-4.59a1 1 0 0 0 0-1.41L10.71 6.7a1 1 0 0 0-1.42.01Z" /></g></svg>
+      </button>
+      <div class="lang-menu" id="langMenu" role="listbox" aria-label="${t('webui.language')}" hidden>
+        <button type="button" class="lang-opt" role="option" data-lang="zh-CN" aria-selected="${String(!isEn)}">
+          <span>${t('webui.languageZh')}</span>
+          <svg class="lang-check" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z" /></svg>
+        </button>
+        <button type="button" class="lang-opt" role="option" data-lang="en-US" aria-selected="${String(isEn)}">
+          <span>${t('webui.languageEn')}</span>
+          <svg class="lang-check" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z" /></svg>
+        </button>
+      </div>
     </div>
   </div>
 </header>
@@ -728,18 +813,73 @@ window.addEventListener('beforeunload', (e) => {
   e.returnValue = '';
 });
 
-const lang = $('lang');
-lang.value = currentLocale;
-lang.onchange = () => {
-  if (isDirty() && !confirm(m('webui.unsavedConfirm'))) {
-    lang.value = currentLocale;
-    return;
-  }
+const langWrap = $('langWrap');
+const langBtn = $('lang');
+const langMenu = $('langMenu');
+const langOpts = Array.from(langMenu.querySelectorAll('.lang-opt'));
+
+function setLangMenuOpen(open) {
+  langMenu.hidden = !open;
+  langBtn.setAttribute('aria-expanded', String(open));
+}
+
+function selectLang(nextLocale) {
+  setLangMenuOpen(false);
+  if (!nextLocale || nextLocale === currentLocale) return;
+  if (isDirty() && !confirm(m('webui.unsavedConfirm'))) return;
   skipUnloadGuard = true;
   const url = new URL(location.href);
-  url.searchParams.set('lang', lang.value);
+  url.searchParams.set('lang', nextLocale);
   location.href = url.toString();
+}
+
+langBtn.onclick = () => {
+  const nextOpen = langMenu.hidden;
+  setLangMenuOpen(nextOpen);
+  if (nextOpen) {
+    const active = langOpts.find((o) => o.getAttribute('aria-selected') === 'true') || langOpts[0];
+    if (active) active.focus();
+  }
 };
+
+langBtn.onkeydown = (e) => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    setLangMenuOpen(true);
+    const target = e.key === 'ArrowUp' ? langOpts[langOpts.length - 1] : langOpts[0];
+    if (target) target.focus();
+  }
+};
+
+langOpts.forEach((opt, index) => {
+  opt.onclick = () => selectLang(opt.dataset.lang);
+  opt.onkeydown = (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      setLangMenuOpen(false);
+      langBtn.focus();
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      langOpts[(index + 1) % langOpts.length].focus();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      langOpts[(index - 1 + langOpts.length) % langOpts.length].focus();
+    } else if (e.key === 'Tab') {
+      setLangMenuOpen(false);
+    }
+  };
+});
+
+document.addEventListener('pointerdown', (e) => {
+  if (!langMenu.hidden && !langWrap.contains(e.target)) setLangMenuOpen(false);
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !langMenu.hidden) {
+    setLangMenuOpen(false);
+    langBtn.focus();
+  }
+});
 
 function syncStateGroup(val) {
   $('state').value = val;
