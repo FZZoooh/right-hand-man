@@ -623,11 +623,11 @@ export function settingsPageHtml({ version, locale = DEFAULT_LOCALE }) {
         <svg class="lang-chev" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><g transform="rotate(90 12 12)"><path d="M9.29 6.71a1 1 0 0 0 0 1.41L13.17 12l-3.88 3.88a1 1 0 1 0 1.42 1.41l4.59-4.59a1 1 0 0 0 0-1.41L10.71 6.7a1 1 0 0 0-1.42.01Z" /></g></svg>
       </button>
       <div class="lang-menu" id="langMenu" role="listbox" aria-label="${t('webui.language')}" hidden>
-        <button type="button" class="lang-opt" role="option" data-lang="zh-CN" aria-selected="${String(!isEn)}">
+        <button type="button" class="lang-opt" role="option" tabindex="-1" data-lang="zh-CN" aria-selected="${String(!isEn)}">
           <span>${t('webui.languageZh')}</span>
           <svg class="lang-check" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z" /></svg>
         </button>
-        <button type="button" class="lang-opt" role="option" data-lang="en-US" aria-selected="${String(isEn)}">
+        <button type="button" class="lang-opt" role="option" tabindex="-1" data-lang="en-US" aria-selected="${String(isEn)}">
           <span>${t('webui.languageEn')}</span>
           <svg class="lang-check" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z" /></svg>
         </button>
@@ -823,10 +823,28 @@ function setLangMenuOpen(open) {
   langBtn.setAttribute('aria-expanded', String(open));
 }
 
-function selectLang(nextLocale) {
+function openLangMenu(targetOpt) {
+  setLangMenuOpen(true);
+  const target =
+    targetOpt ||
+    langOpts.find((o) => o.getAttribute('aria-selected') === 'true') ||
+    langOpts[0];
+  if (target) target.focus();
+}
+
+function closeLangMenu(restoreFocus = false) {
+  // Move focus back to the trigger before hiding the menu so activeElement never drops to body.
+  if (restoreFocus) langBtn.focus();
   setLangMenuOpen(false);
+}
+
+function selectLang(nextLocale) {
+  closeLangMenu(true);
   if (!nextLocale || nextLocale === currentLocale) return;
-  if (isDirty() && !confirm(m('webui.unsavedConfirm'))) return;
+  if (isDirty() && !confirm(m('webui.unsavedConfirm'))) {
+    langBtn.focus();
+    return;
+  }
   skipUnloadGuard = true;
   const url = new URL(location.href);
   url.searchParams.set('lang', nextLocale);
@@ -834,50 +852,58 @@ function selectLang(nextLocale) {
 }
 
 langBtn.onclick = () => {
-  const nextOpen = langMenu.hidden;
-  setLangMenuOpen(nextOpen);
-  if (nextOpen) {
-    const active = langOpts.find((o) => o.getAttribute('aria-selected') === 'true') || langOpts[0];
-    if (active) active.focus();
-  }
+  if (langMenu.hidden) openLangMenu();
+  else closeLangMenu(true);
 };
 
 langBtn.onkeydown = (e) => {
+  if (e.ctrlKey || e.metaKey) return;
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault();
-    setLangMenuOpen(true);
-    const target = e.key === 'ArrowUp' ? langOpts[langOpts.length - 1] : langOpts[0];
-    if (target) target.focus();
+    openLangMenu(e.key === 'ArrowUp' ? langOpts[langOpts.length - 1] : langOpts[0]);
   }
 };
 
 langOpts.forEach((opt, index) => {
   opt.onclick = () => selectLang(opt.dataset.lang);
   opt.onkeydown = (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'Escape') {
       e.preventDefault();
-      setLangMenuOpen(false);
-      langBtn.focus();
+      closeLangMenu(true);
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
       langOpts[(index + 1) % langOpts.length].focus();
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       langOpts[(index - 1 + langOpts.length) % langOpts.length].focus();
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      langOpts[0].focus();
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      langOpts[langOpts.length - 1].focus();
     } else if (e.key === 'Tab') {
-      setLangMenuOpen(false);
+      // Restore focus to #lang before hiding the option so native Tab / Shift+Tab continues from #lang.
+      closeLangMenu(true);
     }
   };
 });
 
+langWrap.addEventListener('focusout', (e) => {
+  if (!langMenu.hidden && (!e.relatedTarget || !langWrap.contains(e.relatedTarget))) {
+    closeLangMenu(false);
+  }
+});
+
 document.addEventListener('pointerdown', (e) => {
-  if (!langMenu.hidden && !langWrap.contains(e.target)) setLangMenuOpen(false);
+  if (!langMenu.hidden && !langWrap.contains(e.target)) closeLangMenu(false);
 });
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !langMenu.hidden) {
-    setLangMenuOpen(false);
-    langBtn.focus();
+    e.preventDefault();
+    closeLangMenu(true);
   }
 });
 

@@ -9,6 +9,7 @@ import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 import zhCN from '../server/i18n/zh-CN.mjs';
 import enXA from '../server/i18n/en-XA.mjs';
 
@@ -114,6 +115,330 @@ function postJson(path, body, headers = {}) {
   });
 }
 
+// Parse the rendered /settings HTML and execute its real inline <script> inside a minimal DOM
+// harness that models browser focus drop on hidden ancestors, focusout, and sequential Tab order.
+async function mountSettingsScript(html, { url = `${sameOrigin}/settings`, confirmResult = true } = {}) {
+  const scriptMatch = html.match(/<script>([\s\S]*)<\/script>/);
+  assert.ok(scriptMatch, 'settings page should include an inline <script>');
+
+  const optTags = [...html.matchAll(/<button\b([^>]*\bclass="lang-opt"[^>]*)>/g)].map((m) => m[1]);
+  assert.equal(optTags.length, 2, 'settings page should render 2 language options');
+
+  function attrOf(tagAttrs, name) {
+    const m = tagAttrs.match(new RegExp(`\\b${name}="([^"]*)"`));
+    return m ? m[1] : null;
+  }
+
+  let focusDropsToBody = 0;
+  let activeElement = null;
+  const docListeners = new Map();
+  const winListeners = new Map();
+
+  function addListener(map, type, fn) {
+    if (!map.has(type)) map.set(type, []);
+    map.get(type).push(fn);
+  }
+
+  function makeEvent(type, props = {}) {
+    return {
+      type,
+      defaultPrevented: false,
+      preventDefault() {
+        this.defaultPrevented = true;
+      },
+      ...props,
+    };
+  }
+
+  function makeEl(id, { tag = 'div', hidden = false, tabIndex = null, attrs = {}, dataset = {} } = {}) {
+    let isHidden = hidden;
+    const listeners = new Map();
+    const el = {
+      id,
+      tagName: tag.toUpperCase(),
+      parentNode: null,
+      children: [],
+      attrs: { ...attrs },
+      dataset: { ...dataset },
+      value: '',
+      textContent: '',
+      placeholder: '',
+      className: '',
+      disabled: false,
+      tabIndex,
+      onclick: null,
+      onkeydown: null,
+      appendChild(child) {
+        child.parentNode = this;
+        this.children.push(child);
+        return child;
+      },
+      contains(node) {
+        let cur = node;
+        while (cur) {
+          if (cur === this) return true;
+          cur = cur.parentNode;
+        }
+        return false;
+      },
+      get hidden() {
+        return isHidden;
+      },
+      set hidden(val) {
+        const next = Boolean(val);
+        if (next === isHidden) return;
+        isHidden = next;
+        // Mirror Chromium: hiding an ancestor of the focused element immediately drops focus to body.
+        if (isHidden && activeElement && this.contains(activeElement)) {
+          activeElement = body;
+          focusDropsToBody += 1;
+        }
+      },
+      getAttribute(name) {
+        return Object.hasOwn(this.attrs, name) ? this.attrs[name] : null;
+      },
+      setAttribute(name, val) {
+        this.attrs[name] = String(val);
+      },
+      addEventListener(type, fn) {
+        addListener(listeners, type, fn);
+      },
+      dispatch(type, props = {}, { bubbles = true } = {}) {
+        const ev = makeEvent(type, { target: this, ...props });
+        let cur = this;
+        while (cur) {
+          if (type === 'keydown' && typeof cur.onkeydown === 'function') cur.onkeydown(ev);
+          if (type === 'click' && typeof cur.onclick === 'function') cur.onclick(ev);
+          for (const fn of cur._listeners.get(type) ?? []) fn(ev);
+          cur = bubbles ? cur.parentNode : null;
+        }
+        if (bubbles) {
+          for (const fn of docListeners.get(type) ?? []) fn(ev);
+        }
+        return ev;
+      },
+      focus() {
+        if (isNodeHidden(this)) return;
+        const prev = activeElement;
+        if (prev === this) return;
+        activeElement = this;
+        if (prev && prev !== body) {
+          prev.dispatch('focusout', { relatedTarget: this });
+        }
+      },
+      click() {
+        return this.dispatch('click');
+      },
+      querySelectorAll(selector) {
+        if (selector === '.lang-opt') return langOpts;
+        return [];
+      },
+      _listeners: listeners,
+    };
+    return el;
+  }
+
+  function isNodeHidden(node) {
+    let cur = node;
+    while (cur) {
+      if (cur.hidden) return true;
+      cur = cur.parentNode;
+    }
+    return false;
+  }
+
+  const body = makeEl('body', { tag: 'body' });
+  activeElement = body;
+
+  const langWrap = body.appendChild(makeEl('langWrap'));
+  const langBtn = langWrap.appendChild(
+    makeEl('lang', {
+      tag: 'button',
+      tabIndex: 0,
+      attrs: { 'aria-expanded': 'false', 'aria-haspopup': 'listbox', 'aria-controls': 'langMenu' },
+    }),
+  );
+  const langMenu = langWrap.appendChild(makeEl('langMenu', { hidden: true }));
+  const langOpts = optTags.map((tagAttrs, i) => {
+    const rawTabIndex = attrOf(tagAttrs, 'tabindex');
+    return langMenu.appendChild(
+      makeEl(`langOpt${i}`, {
+        tag: 'button',
+        tabIndex: rawTabIndex === null ? 0 : Number(rawTabIndex),
+        attrs: {
+          role: attrOf(tagAttrs, 'role') ?? '',
+          'aria-selected': attrOf(tagAttrs, 'aria-selected') ?? 'false',
+          ...(rawTabIndex === null ? {} : { tabindex: rawTabIndex }),
+        },
+        dataset: { lang: attrOf(tagAttrs, 'data-lang') ?? '' },
+      }),
+    );
+  });
+
+  const apiKey = body.appendChild(makeEl('apiKey', { tag: 'input', tabIndex: 0 }));
+  const saveBtn = body.appendChild(makeEl('save', { tag: 'button', tabIndex: 0 }));
+  const testBtn = body.appendChild(makeEl('test', { tag: 'button', tabIndex: 0 }));
+  const outsideEl = body.appendChild(makeEl('outside'));
+
+  const byId = new Map([
+    ['langWrap', langWrap],
+    ['lang', langBtn],
+    ['langMenu', langMenu],
+    ['apiKey', apiKey],
+    ['save', saveBtn],
+    ['test', testBtn],
+    ['outside', outsideEl],
+  ]);
+
+  function getEl(id) {
+    if (!byId.has(id)) byId.set(id, body.appendChild(makeEl(id)));
+    return byId.get(id);
+  }
+
+  const documentObj = {
+    body,
+    get activeElement() {
+      return activeElement;
+    },
+    getElementById: getEl,
+    querySelectorAll(selector) {
+      if (selector === '.lang-opt') return langOpts;
+      return [];
+    },
+    addEventListener(type, fn) {
+      addListener(docListeners, type, fn);
+    },
+  };
+
+  const locationObj = { href: url };
+  const confirmCalls = [];
+  let nextConfirm = confirmResult;
+  let blurOnConfirm = false;
+
+  const sandbox = {
+    URL,
+    document: documentObj,
+    location: locationObj,
+    window: {
+      addEventListener(type, fn) {
+        addListener(winListeners, type, fn);
+      },
+    },
+    confirm(message) {
+      confirmCalls.push(message);
+      if (blurOnConfirm) activeElement = body;
+      return nextConfirm;
+    },
+    async fetch(path) {
+      const payload =
+        path === '/api/settings'
+          ? {
+              baseUrl: upstreamBase,
+              model: 'fake-model',
+              state: 'auto',
+              hasKey: true,
+              apiKeyMasked: 'sk-t...7890',
+              toolsBaseUrl: '',
+              hasToolKey: false,
+              suggestBaseUrl: '',
+              suggestModel: '',
+              suggestApi: 'responses',
+              hasSuggestKey: false,
+              settingsFile: 'settings.json',
+            }
+          : {
+              baseUrl: upstreamBase,
+              model: 'fake-model',
+              hasKey: true,
+              statefulActive: false,
+              toolsBaseUrl: upstreamBase,
+              suggestBaseUrl: upstreamBase,
+              suggestModel: 'fake-model',
+              suggestApi: 'responses',
+            };
+      return { ok: true, status: 200, text: async () => JSON.stringify(payload) };
+    },
+  };
+
+  vm.runInNewContext(scriptMatch[1], sandbox);
+  // Let initial load() microtasks settle so `baseline` is initialized.
+  await new Promise((r) => setImmediate(r));
+
+  function tabbableOrder() {
+    return [langBtn, ...langOpts, apiKey, saveBtn, testBtn].filter(
+      (el) => !isNodeHidden(el) && typeof el.tabIndex === 'number' && el.tabIndex >= 0,
+    );
+  }
+
+  function pressTab(shiftKey = false) {
+    const start = activeElement ?? body;
+    const ev = start.dispatch('keydown', { key: 'Tab', shiftKey });
+    if (ev.defaultPrevented) return ev;
+
+    const order = tabbableOrder();
+    const cur = activeElement;
+    if (!cur || cur === body) {
+      // Browser Tab from document.body restarts at the first (or wraps to last on Shift+Tab) tab stop.
+      const fallback = shiftKey ? order[order.length - 1] : order[0];
+      if (fallback) fallback.focus();
+      return ev;
+    }
+    const idx = order.indexOf(cur);
+    const nextIdx = shiftKey ? idx - 1 : idx + 1;
+    if (nextIdx >= 0 && nextIdx < order.length) {
+      order[nextIdx].focus();
+    } else {
+      // Focus left the page to browser chrome.
+      activeElement = body;
+      cur.dispatch('focusout', { relatedTarget: null });
+    }
+    return ev;
+  }
+
+  function dispatchDoc(type, props = {}) {
+    const ev = makeEvent(type, props);
+    for (const fn of docListeners.get(type) ?? []) fn(ev);
+    return ev;
+  }
+
+  function dispatchBeforeUnload() {
+    const ev = makeEvent('beforeunload', { returnValue: undefined });
+    for (const fn of winListeners.get('beforeunload') ?? []) fn(ev);
+    return ev;
+  }
+
+  return {
+    body,
+    langWrap,
+    langBtn,
+    langMenu,
+    langOpts,
+    apiKey,
+    saveBtn,
+    testBtn,
+    outsideEl,
+    getEl,
+    locationObj,
+    confirmCalls,
+    setConfirm(result, { blur = false } = {}) {
+      nextConfirm = result;
+      blurOnConfirm = blur;
+    },
+    get activeElement() {
+      return activeElement;
+    },
+    get focusDropsToBody() {
+      return focusDropsToBody;
+    },
+    resetFocusDrops() {
+      focusDropsToBody = 0;
+    },
+    pressTab,
+    dispatchDoc,
+    dispatchBeforeUnload,
+  };
+}
+
 try {
   const up = await waitFor(async () => (await fetch(`${sameOrigin}/health/live`)).ok);
   check('backend started', () => assert.ok(up));
@@ -160,6 +485,171 @@ try {
   // 1c. The config path is a button that asks the backend to open the file (a file:// link cannot
   //     work from an http page). Opening it is a settings write: same origin or the token, like save.
   check('the settings page has a clickable config path', () => assert.ok(page.raw.includes('id="file"')));
+
+  // 1d. Language menu keyboard and focus management regressions
+  check('language options are non-tabbable listbox options', () => {
+    const optTags = [...page.raw.matchAll(/<button\b([^>]*\bclass="lang-opt"[^>]*)>/g)].map((m) => m[1]);
+    assert.equal(optTags.length, 2);
+    for (const tag of optTags) {
+      assert.match(tag, /\brole="option"/);
+      assert.match(tag, /\btabindex="-1"/);
+    }
+  });
+
+  const ui = await mountSettingsScript(page.raw);
+  check('clicking #lang opens the menu and focuses the selected option', () => {
+    ui.langBtn.focus();
+    ui.langBtn.click();
+    assert.equal(ui.langMenu.hidden, false);
+    assert.equal(ui.langBtn.getAttribute('aria-expanded'), 'true');
+    assert.equal(ui.activeElement, ui.langOpts[0]);
+  });
+
+  check('Escape inside the menu closes it and restores focus to #lang without dropping to body', () => {
+    ui.resetFocusDrops();
+    const ev = ui.langOpts[0].dispatch('keydown', { key: 'Escape' });
+    assert.equal(ev.defaultPrevented, true);
+    assert.equal(ui.langMenu.hidden, true);
+    assert.equal(ui.langBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(ui.activeElement, ui.langBtn);
+    assert.equal(ui.focusDropsToBody, 0);
+  });
+
+  check('ArrowDown/ArrowUp/Home/End navigate options cleanly', () => {
+    const openUp = ui.langBtn.dispatch('keydown', { key: 'ArrowUp' });
+    assert.equal(openUp.defaultPrevented, true);
+    assert.equal(ui.langMenu.hidden, false);
+    assert.equal(ui.activeElement, ui.langOpts[1]);
+
+    const wrapDown = ui.langOpts[1].dispatch('keydown', { key: 'ArrowDown' });
+    assert.equal(wrapDown.defaultPrevented, true);
+    assert.equal(ui.activeElement, ui.langOpts[0]);
+
+    const endKey = ui.langOpts[0].dispatch('keydown', { key: 'End' });
+    assert.equal(endKey.defaultPrevented, true);
+    assert.equal(ui.activeElement, ui.langOpts[1]);
+
+    const homeKey = ui.langOpts[1].dispatch('keydown', { key: 'Home' });
+    assert.equal(homeKey.defaultPrevented, true);
+    assert.equal(ui.activeElement, ui.langOpts[0]);
+  });
+
+  check('selecting the already-active language restores focus to #lang without reloading', () => {
+    ui.resetFocusDrops();
+    const beforeHref = ui.locationObj.href;
+    ui.langOpts[0].click();
+    assert.equal(ui.langMenu.hidden, true);
+    assert.equal(ui.locationObj.href, beforeHref);
+    assert.equal(ui.activeElement, ui.langBtn);
+    assert.equal(ui.focusDropsToBody, 0);
+  });
+
+  check('Tab from an open option closes the menu and advances focus to the next control', () => {
+    ui.langBtn.click();
+    assert.equal(ui.activeElement, ui.langOpts[0]);
+    ui.resetFocusDrops();
+    const ev = ui.pressTab(false);
+    assert.equal(ev.defaultPrevented, false);
+    assert.equal(ui.langMenu.hidden, true);
+    assert.equal(ui.langBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(ui.focusDropsToBody, 0);
+    assert.equal(ui.activeElement, ui.apiKey);
+  });
+
+  check('Shift+Tab from an open option moves backward from #lang instead of wrapping from body', () => {
+    ui.langBtn.focus();
+    ui.langBtn.dispatch('keydown', { key: 'ArrowUp' });
+    assert.equal(ui.activeElement, ui.langOpts[1]);
+    ui.resetFocusDrops();
+    const ev = ui.pressTab(true);
+    assert.equal(ev.defaultPrevented, false);
+    assert.equal(ui.langMenu.hidden, true);
+    assert.equal(ui.focusDropsToBody, 0);
+    // #lang is the first tab stop on the page, so Shift+Tab leaves the page rather than wrapping to #test
+    assert.notEqual(ui.activeElement, ui.testBtn);
+    assert.notEqual(ui.activeElement, ui.langOpts[0]);
+  });
+
+  check('Tab from #lang while open skips -1 options and closes the menu on focusout', () => {
+    ui.langBtn.focus();
+    ui.langBtn.click();
+    ui.langBtn.focus();
+    assert.equal(ui.langMenu.hidden, false);
+    ui.pressTab(false);
+    assert.equal(ui.activeElement, ui.apiKey);
+    assert.equal(ui.langMenu.hidden, true);
+    assert.equal(ui.langBtn.getAttribute('aria-expanded'), 'false');
+  });
+
+  check('focus leaving #langWrap programmatically closes the menu without stealing focus', () => {
+    ui.langBtn.focus();
+    ui.langBtn.click();
+    assert.equal(ui.langMenu.hidden, false);
+    ui.apiKey.focus();
+    assert.equal(ui.langMenu.hidden, true);
+    assert.equal(ui.activeElement, ui.apiKey);
+  });
+
+  check('clicking #lang while open closes cleanly without reopening', () => {
+    ui.langBtn.focus();
+    ui.langBtn.click();
+    assert.equal(ui.langMenu.hidden, false);
+    ui.dispatchDoc('pointerdown', { target: ui.langBtn });
+    ui.langBtn.focus();
+    assert.equal(ui.langMenu.hidden, false);
+    ui.langBtn.click();
+    assert.equal(ui.langMenu.hidden, true);
+    assert.equal(ui.activeElement, ui.langBtn);
+  });
+
+  check('outside pointerdown closes the menu without stealing focus back to #lang', () => {
+    ui.langBtn.focus();
+    ui.langBtn.click();
+    ui.dispatchDoc('pointerdown', { target: ui.outsideEl });
+    assert.equal(ui.langMenu.hidden, true);
+    assert.notEqual(ui.activeElement, ui.langBtn);
+  });
+
+  check('document-level Escape while open prevents default and restores focus to #lang', () => {
+    ui.langBtn.focus();
+    ui.langBtn.click();
+    ui.langBtn.focus();
+    const ev = ui.dispatchDoc('keydown', { key: 'Escape' });
+    assert.equal(ev.defaultPrevented, true);
+    assert.equal(ui.langMenu.hidden, true);
+    assert.equal(ui.activeElement, ui.langBtn);
+  });
+
+  check('cancelling unsaved-changes confirm keeps the page and restores focus to #lang', () => {
+    ui.getEl('model').value = 'edited-model';
+    ui.langBtn.focus();
+    ui.langBtn.click();
+    ui.setConfirm(false, { blur: true });
+    const beforeHref = ui.locationObj.href;
+    ui.langOpts[1].click();
+    assert.equal(ui.confirmCalls.length, 1);
+    assert.equal(ui.locationObj.href, beforeHref);
+    assert.equal(ui.langMenu.hidden, true);
+    assert.equal(ui.activeElement, ui.langBtn);
+    assert.equal(ui.dispatchBeforeUnload().defaultPrevented, true);
+  });
+
+  check('confirming unsaved-changes navigates to the new locale and lifts beforeunload', () => {
+    ui.langBtn.focus();
+    ui.langBtn.click();
+    ui.setConfirm(true);
+    ui.langOpts[1].click();
+    assert.equal(ui.confirmCalls.length, 2);
+    assert.equal(ui.locationObj.href, `${sameOrigin}/settings?lang=en-US`);
+    assert.equal(ui.dispatchBeforeUnload().defaultPrevented, false);
+  });
+
+  const enUi = await mountSettingsScript(enPage.raw, { url: `${sameOrigin}/settings?lang=en-US` });
+  check('en-US page focuses the English option when opening the language menu', () => {
+    enUi.langBtn.focus();
+    enUi.langBtn.click();
+    assert.equal(enUi.activeElement, enUi.langOpts[1]);
+  });
 
   const getOpen = await request('/api/settings/open', {
     headers: { Origin: sameOrigin, Authorization: 'Bearer secret' },
