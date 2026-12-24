@@ -21,6 +21,9 @@ settings.json.broken-*
 .edge-profile*/
 .edge-profiles/
 
+# Promotional assets and render pipeline output
+promo/
+
 # Editor / OS
 .DS_Store
 Thumbs.db
